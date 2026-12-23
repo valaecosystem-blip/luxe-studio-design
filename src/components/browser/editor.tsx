@@ -161,7 +161,7 @@ async function tidy(path: string, text: string) {
     import("prettier/plugins/estree"),
     import("prettier/plugins/markdown"),
   ]);
-  const plugins = [htmlPart, cssPart, babel, estree as typeof babel, md];
+  const plugins = [htmlPart, cssPart, babel, estree as unknown as typeof babel, md];
   return format(text, { filepath: path, plugins });
 }
 const canTidy = (path: string) => /\.(html?|css|m?js|jsx|json|md)$/i.test(path);
