@@ -10,6 +10,7 @@ import type {
   Agent,
   Approval,
   Effect,
+  EventModule,
   Level,
   ModuleId,
   Role,
@@ -55,6 +56,20 @@ const role = (
 
 export const initialState = (): State => ({
   bossName: "Boss",
+  talkTo: "ayra",
+  browser: {
+    on: true,
+    projects: [],
+    projectId: "",
+    tabs: [],
+    active: { main: "", split: "" },
+    focus: "main",
+    tool: null,
+    dock: null,
+    saved: [],
+    ext: { lines: true, wrap: true, complete: true, check: true, tidy: false },
+    jobs: [],
+  },
   currency: "INR",
   agents: [
     agent("nova", "Nova", "Sales", ["Write messages", "Research"], ["finance", "tasks"]),
@@ -104,13 +119,7 @@ export const initialState = (): State => ({
   prefs: { side: "left", ayraOpen: true, sound: false, volume: 40, voice: true, motion: true },
 });
 
-function log(
-  s: State,
-  module: ModuleId | "system",
-  text: string,
-  level: Level = "info",
-  actor?: string,
-) {
+function log(s: State, module: EventModule, text: string, level: Level = "info", actor?: string) {
   s.events.unshift({ id: uid(), at: nowIso(), actor: actor ?? s.bossName, module, text, level });
 }
 
@@ -188,6 +197,9 @@ function applyEffect(s: State, effect: Effect, from: string) {
     case "meeting":
       s.meetings.push(effect.meeting);
       log(s, "meetings", `Scheduled "${effect.meeting.title}"`, "info", from);
+      return;
+    case "fileJob":
+      s.browser.jobs.push(effect.job);
   }
 }
 
@@ -202,7 +214,7 @@ function recoverSystem(s: State, actor?: string) {
 type Actions = {
   /** Change saved data and write one line to the audit history. */
   change: (
-    module: ModuleId | "system",
+    module: EventModule,
     text: string,
     fn: (s: State) => void,
     level?: Level,

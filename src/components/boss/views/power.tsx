@@ -1,4 +1,4 @@
-import { Power } from "lucide-react";
+import { Globe, Power } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { MODULES } from "@/lib/boss/modules";
@@ -45,7 +45,7 @@ export function PowerDial({ size = "size-28" }: { size?: string }) {
 }
 
 function Switches() {
-  const { power, agents, change } = useBoss();
+  const { power, agents, browser, change } = useBoss();
   const go = useGo();
   const locked = power.emergency || !power.system;
   return (
@@ -96,6 +96,26 @@ function Switches() {
                 }
               />
             ))}
+            <SwitchRow
+              lead={
+                <Globe
+                  aria-hidden
+                  className="mx-1 size-7 text-muted-foreground"
+                  strokeWidth={1.6}
+                />
+              }
+              title="Agent Browser"
+              on={browser.on}
+              disabled={locked}
+              onChange={(on) =>
+                change(
+                  "power",
+                  `Turned Agent Browser ${on ? "on" : "off"}`,
+                  (s) => void (s.browser.on = on),
+                  "warn",
+                )
+              }
+            />
           </ul>
         </Glass>
         <Glass title="Agents">

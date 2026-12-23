@@ -41,6 +41,13 @@ export function CommandCenter({
       icon: m.icon,
     })),
   );
+  pages.push({
+    id: "browser",
+    name: "Agent Browser",
+    note: "Websites, code and files",
+    view: "browser",
+    icon: icon("monitor"),
+  });
   const records: Hit[] = [
     ...s.approvals.map((a) => ({
       id: a.id,

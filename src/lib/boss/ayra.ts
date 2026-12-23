@@ -181,9 +181,12 @@ export function briefing(s: State) {
 export type Answer = { reply: string; view?: string };
 
 /** Carries out one sentence. Money and restarts always go to Approvals first. */
-export function answer(input: string): Answer {
+export function answer(input: string, whoId = "ayra"): Answer {
   const s = useBoss.getState();
   const intent = parse(input, s.agents);
+  // The agent the Boss is working with, when it isn't AYRA herself.
+  const partner = s.agents.find((a) => a.id === whoId);
+  if (partner && intent.type === "task" && !intent.agentId) intent.agentId = partner.id;
   const readOnly = ["open", "brief", "help", "waiting", "recall", "restart", "unknown"].includes(
     intent.type,
   );
@@ -324,11 +327,11 @@ export function answer(input: string): Answer {
         };
       s.change(
         "system",
-        "Saved a memory for AYRA",
+        `Saved a memory for ${partner?.name ?? "AYRA"}`,
         (d) =>
           void d.memories.unshift({
             id: uid(),
-            scope: "ayra",
+            scope: partner?.id ?? "ayra",
             text: intent.text,
             at: nowIso(),
             shared: [],
@@ -336,18 +339,20 @@ export function answer(input: string): Answer {
         "info",
         "AYRA",
       );
-      return { reply: `I'll remember: ${intent.text}.` };
+      return { reply: `${partner ? `${partner.name} will` : "I'll"} remember: ${intent.text}.` };
     case "recall": {
       if (!s.brainOn) return { reply: "BRAIN is off, so I can't look at my memories." };
       const q = intent.query.toLowerCase();
-      const hits = memoriesFor(s.memories, "ayra").filter((m) => m.text.toLowerCase().includes(q));
+      const hits = memoriesFor(s.memories, partner?.id ?? "ayra").filter((m) =>
+        m.text.toLowerCase().includes(q),
+      );
       return {
         reply: hits.length
           ? hits
               .slice(0, 4)
               .map((h) => h.text)
               .join(". ") + "."
-          : "I have nothing saved about that.",
+          : `${partner ? `${partner.name} has` : "I have"} nothing saved about that.`,
       };
     }
     case "refund": {
@@ -421,9 +426,13 @@ export function answer(input: string): Answer {
       };
     case "help":
       return {
-        reply: `I can open any page, add tasks, plan meetings, draft invoices, turn agents on or off, remember things and brief you. Try: "ask Nova to call new leads by ${format(addDays(new Date(), 2), "EEEE")}".`,
+        reply: `I can open any page, add tasks, plan meetings, draft invoices, turn agents on or off, remember things and brief you. In the Agent Browser I open websites, create projects and files, show the preview and save versions. Try: "ask Nova to call new leads by ${format(addDays(new Date(), 2), "EEEE")}".`,
       };
     case "unknown":
+      if (partner)
+        return {
+          reply: `${partner.name} can't talk until the AI brain is connected. To give ${partner.name} work, say "add task" and what it is.`,
+        };
       return {
         reply:
           'I can\'t hold an open conversation until my AI brain is connected. For now I follow set commands. Say "help" to hear them.',

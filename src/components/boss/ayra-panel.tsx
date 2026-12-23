@@ -1,7 +1,22 @@
-import { ArrowUp, Mic, PanelRightClose, Square, Volume2, VolumeX } from "lucide-react";
+import {
+  ArrowUp,
+  Check,
+  ChevronDown,
+  Mic,
+  PanelRightClose,
+  Square,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { viewTitle } from "@/lib/boss/modules";
 import { useGo } from "@/lib/boss/nav";
@@ -21,6 +36,56 @@ const MODE_WORDS = {
   speaking: "Speaking",
 };
 
+/** Chooses who AYRA works with. The chat and BRAIN follow, each agent with its own. */
+function PartnerPicker({ immersive }: { immersive: boolean }) {
+  const { agents, talkTo, quiet } = useBoss();
+  const partner = agents.find((a) => a.id === talkTo);
+  const pick = (id: string) => quiet((s) => void (s.talkTo = id));
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          aria-label={`Working with ${partner?.name ?? "AYRA"}. Choose someone else`}
+          className={cn(
+            "flex cursor-pointer items-center gap-1.5 text-sm font-medium",
+            immersive
+              ? "key h-11 rounded-xl px-3.5 text-foreground [--face:var(--navy-lift)]"
+              : "-ml-2 mt-1 h-7 rounded-md px-2 text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground",
+          )}
+        >
+          {partner
+            ? immersive
+              ? partner.name
+              : `With ${partner.name}`
+            : immersive
+              ? "AYRA"
+              : "AI CEO"}
+          <ChevronDown aria-hidden className="size-3.5" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="min-w-56 rounded-xl p-1.5">
+        {[{ id: "ayra", name: "AYRA", role: "AI CEO", on: true }, ...agents].map((a) => (
+          <DropdownMenuItem
+            key={a.id}
+            onSelect={() => pick(a.id)}
+            className="cursor-pointer gap-3 rounded-lg px-3 py-2"
+          >
+            <span className="min-w-0 flex-1">
+              <span className="block font-medium">{a.name}</span>
+              <span className="block text-xs text-muted-foreground">
+                {a.role}
+                {a.on ? "" : ", off"}
+              </span>
+            </span>
+            {(partner?.id ?? "ayra") === a.id && <Check className="size-4 text-mint" />}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 /** AYRA's zone. `immersive` is the phone version: she fills the screen behind the chat. */
 export function AyraPanel({
   immersive = false,
@@ -37,6 +102,7 @@ export function AyraPanel({
 
   const controls = (
     <div className="flex items-center gap-2">
+      {immersive && <PartnerPicker immersive />}
       <Button
         size="icon-sm"
         variant="secondary"
@@ -82,7 +148,7 @@ export function AyraPanel({
         {corner ?? (
           <div>
             <h2 className="text-2xl leading-none font-semibold">AYRA</h2>
-            <p className="mt-1.5 text-sm text-muted-foreground">AI CEO</p>
+            <PartnerPicker immersive={false} />
           </div>
         )}
         {controls}
@@ -129,10 +195,13 @@ export function AyraPanel({
   );
 }
 
+const PARTNER_STARTERS = ["Add task Prepare a weekly plan by Friday", "What do you remember?"];
 const STARTERS = ["Brief me", "What is waiting for me?", "Add task Call the bank tomorrow"];
 
 function Talk({ immersive }: { immersive: boolean }) {
-  const chat = useBoss((s) => s.chat);
+  const all = useBoss((s) => s.chat);
+  const partner = useBoss((s) => s.agents.find((a) => a.id === s.talkTo));
+  const chat = all.filter((l) => (l.with ?? "ayra") === (partner?.id ?? "ayra"));
   const mode = useAyra((s) => s.mode);
   const heard = useAyra((s) => s.heard);
   const problem = useAyra((s) => s.problem);
@@ -164,11 +233,12 @@ function Talk({ immersive }: { immersive: boolean }) {
         {chat.length === 0 && (
           <div className="pb-2">
             <p className="text-[0.9375rem] leading-relaxed">
-              Tell me what you need. I follow set commands for now; open conversation starts when my
-              AI brain is connected.
+              {partner
+                ? `What should I pass to ${partner.name}? Tasks and memories you give here go to ${partner.name} only.`
+                : "Tell me what you need. I follow set commands for now; open conversation starts when my AI brain is connected."}
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
-              {STARTERS.map((s) => (
+              {(partner ? PARTNER_STARTERS : STARTERS).map((s) => (
                 <button
                   key={s}
                   type="button"

@@ -35,7 +35,7 @@ export function AgentsView({ sub }: { sub: string }) {
       <Abilities
         kind="tools"
         names={TOOLS}
-        note="No tool is connected yet. These choices apply as soon as one is."
+        note="Browser and Code decide what you can ask of an agent in the Agent Browser. The others apply once connected."
         title="Tools"
       />
     );

@@ -170,6 +170,7 @@ const SERVICES = [
 ];
 
 function Services() {
+  const browser = useBoss((s) => s.browser);
   return (
     <Glass title="Services" note="Health checks start as soon as a service is connected.">
       <ul>
@@ -177,6 +178,11 @@ function Services() {
           title="This panel"
           detail="Running in your browser."
           tag={<Pill tone="mint">Running</Pill>}
+        />
+        <Row
+          title="Agent Browser"
+          detail={`${browser.projects.length === 1 ? "1 project" : `${browser.projects.length} projects`} and ${browser.tabs.length === 1 ? "1 open tab" : `${browser.tabs.length} open tabs`} on this device.`}
+          tag={<Pill tone={browser.on ? "mint" : "plain"}>{browser.on ? "Running" : "Off"}</Pill>}
         />
         {SERVICES.map((s) => (
           <Row key={s.name} title={s.name} detail={s.detail} tag={<Pill>Not connected</Pill>} />

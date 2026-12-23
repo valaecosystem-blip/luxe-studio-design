@@ -1,12 +1,16 @@
+import { useServerFn } from "@tanstack/react-start";
 import { Search } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ago, nowIso, uid } from "@/lib/boss/fmt";
+import { useGo } from "@/lib/boss/nav";
 import { memoriesFor } from "@/lib/boss/memory";
 import { useBoss } from "@/lib/boss/store";
 import type { Memory, VaultKey } from "@/lib/boss/types";
+import { checkSite } from "@/lib/browser/site.functions";
+import { openWeb } from "@/lib/browser/workspace";
 import { cn } from "@/lib/utils";
 
 import { FormDialog, SureButton, SwitchRow } from "./kit";
@@ -20,18 +24,22 @@ function siteOf(raw: string) {
   }
 }
 
-function SiteIcon({ url, label }: { url: string; label: string }) {
-  const [failed, setFailed] = useState(false);
+export function SiteIcon({ url, label, icon }: { url: string; label: string; icon?: string }) {
+  const [broken, setBroken] = useState(0);
+  const tries = icon
+    ? [icon, `${siteOf(url)?.origin}/favicon.ico`]
+    : [`${siteOf(url)?.origin}/favicon.ico`];
+  const src = tries[broken];
   const site = siteOf(url);
   return (
     <span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-xl bg-offwhite font-semibold text-ink">
-      {site && !failed ? (
+      {site && src ? (
         <img
-          src={`${site.origin}/favicon.ico`}
+          src={src}
           alt=""
           className="size-6"
           loading="lazy"
-          onError={() => setFailed(true)}
+          onError={() => setBroken((n) => n + 1)}
         />
       ) : (
         label.slice(0, 1).toUpperCase()
@@ -82,6 +90,8 @@ const flip = (list: string[], id: string) =>
 export function KeyPanel() {
   const { keys, keyOn, change } = useBoss();
   const [bad, setBad] = useState("");
+  const look = useServerFn(checkSite);
+  const go = useGo();
   const agentName = (id: string) => useBoss.getState().agents.find((a) => a.id === id)?.name ?? id;
   const toggle = (k: VaultKey, id: string) =>
     change(
@@ -116,21 +126,32 @@ export function KeyPanel() {
           trigger={<Button size="sm">Add account</Button>}
           fields={[
             { name: "url", label: "Website", required: true, placeholder: "example.com" },
-            { name: "label", label: "Name", required: true, placeholder: "Company email" },
+            {
+              name: "label",
+              label: "Name",
+              placeholder: "Leave empty to use the website's own name",
+            },
             { name: "login", label: "Login name", placeholder: "name@company.com" },
           ]}
-          onSubmit={(v) => {
+          onSubmit={async (v) => {
             const site = siteOf(v["url"] ?? "");
             if (!site) {
               setBad("That website address doesn't look right. Try something like example.com.");
               return;
             }
             setBad("");
-            change("roles", `Registered the account ${v["label"]}`, (s) => {
+            // The website tells its own name and icon. If it doesn't answer, its address will do.
+            const found = await look({ data: { url: site.origin } }).catch(() => null);
+            const label =
+              v["label"] ||
+              (found?.ok && found.title.split(/ [|\u2013\u2014-] /)[0]) ||
+              site.hostname;
+            change("roles", `Registered the account ${label}`, (s) => {
               s.keys.unshift({
                 id: uid(),
                 url: site.origin,
-                label: v["label"] ?? "",
+                label,
+                ...(found?.ok ? { icon: found.icon } : {}),
                 login: v["login"] ?? "",
                 access: [],
                 at: nowIso(),
@@ -148,13 +169,23 @@ export function KeyPanel() {
         {keys.map((k) => (
           <li key={k.id} className="border-t py-3.5">
             <div className="flex items-center gap-3">
-              <SiteIcon url={k.url} label={k.label} />
+              <SiteIcon url={k.url} label={k.label} {...(k.icon ? { icon: k.icon } : {})} />
               <div className="min-w-0 flex-1">
                 <p className="truncate font-medium">{k.label}</p>
                 <p className="truncate text-sm text-muted-foreground">
                   {k.login || siteOf(k.url)?.hostname}
                 </p>
               </div>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  openWeb(k.url);
+                  go("browser");
+                }}
+              >
+                Open
+              </Button>
               <SureButton
                 onSure={() =>
                   change(
@@ -182,7 +213,8 @@ export function KeyPanel() {
 export function BrainPanel() {
   const { memories, agents, brainOn, change } = useBoss();
   const [q, setQ] = useState("");
-  const [picked, setWho] = useState("ayra");
+  const picked = useBoss((s) => s.talkTo);
+  const setWho = (id: string) => useBoss.getState().quiet((s) => void (s.talkTo = id));
   // An agent removed while selected falls back to AYRA.
   const who = agents.some((a) => a.id === picked) ? picked : "ayra";
   const owners = [

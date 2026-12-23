@@ -1,4 +1,4 @@
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 import { createContext, useCallback, useContext } from "react";
 
 import { readView } from "./modules";
@@ -11,8 +11,13 @@ export const PaneContext = createContext<"main" | "split">("main");
 export function useGo() {
   const pane = useContext(PaneContext);
   const navigate = useNavigate({ from: "/" });
+  const router = useRouter();
   return useCallback(
     (to: string) => {
+      if (to === "browser") {
+        void navigate({ to: "/browser", search: { w: "work" } });
+        return;
+      }
       const { view } = readView(to);
       if (pane === "split") {
         void navigate({ to: ".", search: (prev) => ({ ...prev, split: view }) });
@@ -24,9 +29,11 @@ export function useGo() {
         if (at === -1) s.tabs.push(view);
         else s.tabs[at] = view;
       });
-      void navigate({ to: ".", search: (prev) => ({ ...prev, v: view }) });
+      if (router.state.location.pathname === "/")
+        void navigate({ to: ".", search: (prev) => ({ ...prev, v: view }) });
+      else void navigate({ to: "/", search: { v: view } });
     },
-    [navigate, pane],
+    [navigate, pane, router],
   );
 }
 

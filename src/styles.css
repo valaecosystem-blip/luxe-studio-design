@@ -327,6 +327,11 @@
   animation: level 700ms ease-in-out infinite;
 }
 
+/* A frame would swallow the pointer while the Boss drags a divider over it. */
+body:has([data-separator="active"]) iframe {
+  pointer-events: none;
+}
+
 .view-in {
   animation: view-in 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }

@@ -212,7 +212,7 @@ export function FormDialog({
   description?: string;
   fields: Field[];
   submit: string;
-  onSubmit: (values: Record<string, string>) => void;
+  onSubmit: (values: Record<string, string>) => void | Promise<void>;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
 }) {
@@ -223,7 +223,7 @@ export function FormDialog({
   const handle = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const data = new FormData(e.currentTarget);
-    onSubmit(
+    void onSubmit(
       Object.fromEntries(fields.map((f) => [f.name, String(data.get(f.name) ?? "").trim()])),
     );
     setOpen(false);

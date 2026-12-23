@@ -1,8 +1,9 @@
-import { getRouteApi } from "@tanstack/react-router";
+import { getRouteApi, Link } from "@tanstack/react-router";
 import {
   ArrowLeftRight,
   Bell,
   Columns2,
+  Globe,
   Home,
   LayoutGrid,
   Search,
@@ -34,7 +35,7 @@ import { EventList } from "./views/reports";
 
 const route = getRouteApi("/");
 
-function useWide(px: number) {
+export function useWide(px: number) {
   const [wide, setWide] = useState(() => window.innerWidth >= px);
   useEffect(() => {
     const m = window.matchMedia(`(min-width: ${px}px)`);
@@ -59,9 +60,15 @@ export function Boot() {
   );
 }
 
-export function BossShell() {
+/** What both workspaces share: saved data, error catching, sound, light and approved file jobs. */
+export function Frame({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const motion = useBoss((s) => s.prefs.motion);
+  const jobs = useBoss((s) => s.browser.jobs);
+
+  useEffect(() => {
+    if (ready && jobs.length) void import("@/lib/browser/files").then((m) => m.runJobs(jobs));
+  }, [ready, jobs]);
 
   useEffect(() => {
     const boss = useBoss.getState;
@@ -114,9 +121,49 @@ export function BossShell() {
         <div aria-hidden className="absolute inset-0 -z-10 overflow-hidden">
           <div className="lamp" />
         </div>
-        <Layout />
+        {children}
       </div>
     </TooltipProvider>
+  );
+}
+
+export function BossShell() {
+  return (
+    <Frame>
+      <Layout />
+    </Frame>
+  );
+}
+
+const SPACES = [
+  { to: "/" as const, name: "Boss Panel", Icon: LayoutGrid },
+  { to: "/browser" as const, name: "Agent Browser", Icon: Globe },
+];
+
+/** Moves between the two workspaces. They share AYRA, KEY, BRAIN, people and approvals. */
+export function Spaces({ here }: { here: "/" | "/browser" }) {
+  return (
+    <nav aria-label="Workspaces" className="well flex shrink-0 gap-1 rounded-xl p-1">
+      {SPACES.map(({ to, name, Icon }) => (
+        <Link
+          key={to}
+          to={to}
+          search={{}}
+          aria-current={here === to ? "page" : undefined}
+          aria-label={name}
+          title={name}
+          className={cn(
+            "flex h-8 items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors",
+            here === to
+              ? "bg-linear-to-b from-foreground/25 to-foreground/12 shadow-[inset_0_1px_0_oklch(1_0_0/30%),0_2px_4px_oklch(0_0_0/40%)]"
+              : "text-muted-foreground hover:text-foreground",
+          )}
+        >
+          <Icon aria-hidden className="size-4" />
+          <span className="hidden xl:inline">{name}</span>
+        </Link>
+      ))}
+    </nav>
   );
 }
 
@@ -145,7 +192,7 @@ function Layout() {
   );
 }
 
-function Notifications() {
+export function Notifications() {
   const { events, seenAt, quiet } = useBoss();
   const go = useGo();
   const [open, setOpen] = useState(false);
@@ -200,7 +247,7 @@ function Notifications() {
   );
 }
 
-function ExampleBar() {
+export function ExampleBar() {
   const { examples, setExamples } = useBoss();
   if (!examples) return null;
   return (
@@ -331,10 +378,20 @@ function SidePanel({
   );
 }
 
-function Grip() {
+export function Grip({ flat = false }: { flat?: boolean }) {
   return (
-    <Separator className="group relative flex w-3 shrink-0 items-center justify-center outline-none">
-      <span className="h-12 w-1 rounded-full bg-foreground/15 transition-colors group-hover:bg-mint group-focus-visible:bg-lime group-data-[separator=active]:bg-mint" />
+    <Separator
+      className={cn(
+        "group relative flex shrink-0 items-center justify-center outline-none",
+        flat ? "h-3 w-full" : "w-3",
+      )}
+    >
+      <span
+        className={cn(
+          "rounded-full bg-foreground/15 transition-colors group-hover:bg-mint group-focus-visible:bg-lime group-data-[separator=active]:bg-mint",
+          flat ? "h-1 w-12" : "h-12 w-1",
+        )}
+      />
     </Separator>
   );
 }
@@ -444,6 +501,7 @@ function Desktop({ search }: { search: () => void }) {
         >
           <img src={wordmark.url} alt="" className="h-9 w-auto" />
         </button>
+        <Spaces here="/" />
         <button
           type="button"
           onClick={search}
@@ -684,13 +742,24 @@ function Phone({ search }: { search: () => void }) {
           <AyraPanel
             immersive
             corner={
-              <button
-                type="button"
-                onClick={() => go("home")}
-                className="key flex h-11 cursor-pointer items-center gap-2 rounded-xl px-4 font-semibold text-foreground [--face:var(--navy-lift)]"
-              >
-                <LayoutGrid className="size-4.5" /> Workspace
-              </button>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => go("home")}
+                  className="key flex h-11 cursor-pointer items-center gap-2 rounded-xl px-4 font-semibold text-foreground [--face:var(--navy-lift)]"
+                >
+                  <LayoutGrid className="size-4.5" /> Workspace
+                </button>
+                <Button
+                  size="icon"
+                  variant="secondary"
+                  className="size-11 rounded-xl"
+                  aria-label="Open the Agent Browser"
+                  onClick={() => go("browser")}
+                >
+                  <Globe />
+                </Button>
+              </div>
             }
           />
         </div>

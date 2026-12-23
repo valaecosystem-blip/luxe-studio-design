@@ -1,5 +1,7 @@
 import { create } from "zustand";
 
+import { doWork, parseWork } from "@/lib/browser/commands";
+
 import { answer } from "./ayra";
 import { nowIso, uid } from "./fmt";
 import { play } from "./sound";
@@ -35,6 +37,7 @@ type Recognition = {
 let recognition: Recognition | null = null;
 let ticker = 0;
 let thinking = 0;
+let turn = 0;
 
 function shape(ch: string): Mouth {
   if (/[aei]/i.test(ch)) return "ah";
@@ -45,6 +48,7 @@ function shape(ch: string): Mouth {
 export function hush() {
   window.clearInterval(ticker);
   window.clearTimeout(thinking);
+  turn += 1;
   if ("speechSynthesis" in window) window.speechSynthesis.cancel();
   useAyra.setState({ mode: "idle", mouth: "closed" });
 }
@@ -97,16 +101,28 @@ export function tellAyra(text: string, open?: (view: string) => void) {
   const said = text.trim();
   if (!said) return;
   hush();
+  const partner = useBoss.getState().talkTo;
+  const mine = turn;
   const add = (who: "boss" | "ayra", line: string, view?: string) =>
     useBoss.getState().quiet((s) => {
-      s.chat.push({ id: uid(), who, text: line, at: nowIso(), ...(view ? { view } : {}) });
+      s.chat.push({
+        id: uid(),
+        who,
+        text: line,
+        at: nowIso(),
+        with: partner,
+        ...(view ? { view } : {}),
+      });
       s.chat = s.chat.slice(-200);
     });
   add("boss", said);
   useAyra.setState({ mode: "thinking", heard: "", problem: "" });
-  thinking = window.setTimeout(() => {
-    const { reply, view } = answer(said);
+  thinking = window.setTimeout(async () => {
+    const work = parseWork(said);
+    const { reply, view } = work ? await doWork(work, partner) : answer(said, partner);
     add("ayra", reply, view);
+    // The Boss moved on while she worked: keep the reply, but don't talk over him.
+    if (mine !== turn) return;
     play("good");
     speak(reply);
     if (view) open?.(view);

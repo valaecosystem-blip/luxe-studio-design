@@ -166,6 +166,7 @@ export function readView(view: string): ViewInfo {
 }
 
 export function viewTitle(view: string) {
+  if (view === "browser") return "Agent Browser";
   const v = readView(view);
   if (!v.module) return v.view === "home" ? "Overview" : "Preferences";
   return `${v.module.short}: ${v.sub?.name ?? ""}`;
