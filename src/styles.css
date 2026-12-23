@@ -32,6 +32,17 @@
  */
 
 @theme inline {
+  --font-sans: "Host Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --color-navy: var(--navy);
+  --color-navy-deep: var(--navy-deep);
+  --color-navy-lift: var(--navy-lift);
+  --color-lime: var(--lime);
+  --color-mint: var(--mint);
+  --color-charcoal: var(--charcoal);
+  --color-offwhite: var(--offwhite);
+  --color-royal: var(--royal);
+  --color-iris: var(--iris);
+  --color-ink: var(--ink);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -74,85 +85,269 @@
   --color-sidebar-ring: var(--sidebar-ring);
 }
 
+/*
+ * SOFTWARE VALA palette: Soft Navy, Lime Signal, Calm Mint, Cool Charcoal, Off White,
+ * plus the royal blue of the logo and the blue of AYRA's eyes.
+ */
 :root {
-  --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.129 0.042 264.695);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.129 0.042 264.695);
-  --popover: var(--card);
-  --popover-foreground: var(--card-foreground);
-  --primary: oklch(0.208 0.042 265.755);
-  --primary-foreground: oklch(0.984 0.003 247.858);
-  --secondary: oklch(0.968 0.007 247.896);
-  --secondary-foreground: oklch(0.208 0.042 265.755);
-  --muted: oklch(0.968 0.007 247.896);
-  --muted-foreground: oklch(0.554 0.046 257.417);
-  --accent: oklch(0.968 0.007 247.896);
-  --accent-foreground: oklch(0.208 0.042 265.755);
-  --destructive: oklch(0.577 0.245 27.325);
-  --destructive-foreground: oklch(0.984 0.003 247.858);
-  --border: oklch(0.929 0.013 255.508);
-  --input: oklch(0.929 0.013 255.508);
-  --ring: oklch(0.704 0.04 256.788);
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: oklch(0.984 0.003 247.858);
-  --sidebar-foreground: oklch(0.129 0.042 264.695);
-  --sidebar-primary: oklch(0.208 0.042 265.755);
-  --sidebar-primary-foreground: oklch(0.984 0.003 247.858);
-  --sidebar-accent: oklch(0.968 0.007 247.896);
-  --sidebar-accent-foreground: oklch(0.208 0.042 265.755);
-  --sidebar-border: oklch(0.929 0.013 255.508);
-  --sidebar-ring: oklch(0.704 0.04 256.788);
-}
-
-.dark {
   color-scheme: dark;
-  --background: oklch(0.129 0.042 264.695);
-  --foreground: oklch(0.984 0.003 247.858);
-  --card: oklch(0.208 0.042 265.755);
-  --card-foreground: oklch(0.984 0.003 247.858);
-  --popover: var(--card);
-  --popover-foreground: var(--card-foreground);
-  --primary: oklch(0.929 0.013 255.508);
-  --primary-foreground: oklch(0.208 0.042 265.755);
-  --secondary: oklch(0.279 0.041 260.031);
-  --secondary-foreground: oklch(0.984 0.003 247.858);
-  --muted: oklch(0.279 0.041 260.031);
-  --muted-foreground: oklch(0.704 0.04 256.788);
-  --accent: oklch(0.279 0.041 260.031);
-  --accent-foreground: oklch(0.984 0.003 247.858);
-  --destructive: oklch(0.704 0.191 22.216);
-  --destructive-foreground: oklch(0.984 0.003 247.858);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.551 0.027 264.364);
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: oklch(0.208 0.042 265.755);
-  --sidebar-foreground: oklch(0.984 0.003 247.858);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.984 0.003 247.858);
-  --sidebar-accent: oklch(0.279 0.041 260.031);
-  --sidebar-accent-foreground: oklch(0.984 0.003 247.858);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.551 0.027 264.364);
+  --radius: 0.75rem;
+  --background: oklch(0.187 0.032 264);
+  --foreground: oklch(0.97 0.006 264);
+  --navy: oklch(0.287 0.05 265);
+  --navy-deep: oklch(0.228 0.04 265);
+  --navy-lift: oklch(0.352 0.06 264);
+  --lime: oklch(0.956 0.158 119);
+  --mint: oklch(0.782 0.124 175);
+  --charcoal: oklch(0.3 0 0);
+  --offwhite: oklch(0.893 0 0);
+  --royal: oklch(0.44 0.149 258);
+  --iris: oklch(0.655 0.187 258);
+  --ink: oklch(0.187 0.032 264);
+  --card: var(--navy);
+  --card-foreground: var(--foreground);
+  --popover: oklch(0.262 0.046 265);
+  --popover-foreground: var(--foreground);
+  --primary: var(--mint);
+  --primary-foreground: var(--ink);
+  --secondary: var(--navy-lift);
+  --secondary-foreground: var(--foreground);
+  --muted: oklch(1 0 0 / 7%);
+  --muted-foreground: oklch(0.775 0.036 264);
+  --accent: oklch(1 0 0 / 10%);
+  --accent-foreground: var(--foreground);
+  --destructive: oklch(0.71 0.178 18);
+  --destructive-foreground: var(--ink);
+  --border: oklch(1 0 0 / 11%);
+  --input: oklch(1 0 0 / 14%);
+  --ring: var(--lime);
+  --chart-1: var(--mint);
+  --chart-2: var(--lime);
+  --chart-3: var(--iris);
+  --chart-4: var(--offwhite);
+  --chart-5: var(--destructive);
+  --sidebar: var(--navy-deep);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--mint);
+  --sidebar-primary-foreground: var(--ink);
+  --sidebar-accent: oklch(1 0 0 / 8%);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
 }
 
 @layer base {
   * {
     border-color: var(--color-border);
+    scrollbar-width: thin;
+    scrollbar-color: oklch(1 0 0 / 18%) transparent;
+  }
+
+  html {
+    font-family: var(--font-sans);
   }
 
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
+    font-feature-settings: "tnum";
+    overscroll-behavior: none;
+  }
+
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.025em;
+    text-wrap: balance;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
+/* A sheet of thick glass: lit top edge, dark bottom edge, weight underneath. */
+@utility glass {
+  background: linear-gradient(165deg, oklch(1 0 0 / 11%), oklch(1 0 0 / 4%) 42%, oklch(1 0 0 / 6%));
+  backdrop-filter: blur(28px) saturate(1.25);
+  border: 1px solid oklch(1 0 0 / 9%);
+  box-shadow:
+    inset 0 1px 0 oklch(1 0 0 / 24%),
+    inset 0 -1px 0 oklch(0 0 0 / 35%),
+    0 22px 40px -24px oklch(0.08 0.03 264 / 90%);
+}
+
+/* A recess milled into the glass, for things you type in or read from. */
+@utility well {
+  background: oklch(0.15 0.03 264 / 52%);
+  border: 1px solid oklch(0 0 0 / 28%);
+  box-shadow:
+    inset 0 2px 5px oklch(0 0 0 / 38%),
+    0 1px 0 oklch(1 0 0 / 9%);
+}
+
+/* A solid colour block from the brand palette, with a machined edge. */
+@utility slab {
+  background-color: var(--slab);
+  background-image: linear-gradient(170deg, oklch(1 0 0 / 22%), transparent 38%);
+  color: var(--slab-ink);
+  box-shadow:
+    inset 0 1px 0 oklch(1 0 0 / 55%),
+    inset 0 -3px 0 oklch(0 0 0 / 16%),
+    0 22px 36px -22px oklch(0.08 0.03 264 / 90%);
+}
+
+/* A physical key: it has a side wall, and pressing it pushes it down. */
+@utility key {
+  position: relative;
+  background: linear-gradient(180deg, color-mix(in oklab, var(--face) 86%, white), var(--face) 55%);
+  box-shadow:
+    inset 0 1px 0 oklch(1 0 0 / 45%),
+    0 3px 0 color-mix(in oklab, var(--face) 58%, black),
+    0 9px 14px -7px oklch(0 0 0 / 60%);
+  transition:
+    transform 110ms ease-out,
+    box-shadow 110ms ease-out,
+    filter 160ms ease-out;
+  &:hover {
+    filter: brightness(1.07);
+  }
+  &:active,
+  &[data-down="true"] {
+    transform: translateY(3px);
+    box-shadow:
+      inset 0 1px 0 oklch(1 0 0 / 30%),
+      0 0 0 color-mix(in oklab, var(--face) 58%, black),
+      0 2px 4px -2px oklch(0 0 0 / 60%);
+  }
+}
+
+@utility numeral {
+  font-weight: 500;
+  letter-spacing: -0.065em;
+  line-height: 0.78;
+}
+
+/* One lamp follows the pointer behind the glass, so every panel catches it. */
+.lamp {
+  position: absolute;
+  width: 62rem;
+  height: 62rem;
+  left: -31rem;
+  top: -31rem;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in oklab, var(--mint) 30%, transparent),
+    color-mix(in oklab, var(--royal) 26%, transparent) 45%,
+    transparent
+  );
+  transform: translate3d(var(--lx, 58vw), var(--ly, 18vh), 0);
+  transition: transform 700ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  will-change: transform;
+}
+
+/* AYRA: the figure always covers its frame, and expressions sit on it by percentage. */
+.ayra-frame {
+  container-type: size;
+  overflow: hidden;
+}
+.ayra-figure {
+  --h: max(100cqh, calc(100cqw * 16 / 9));
+  position: absolute;
+  height: var(--h);
+  aspect-ratio: 9 / 16;
+  left: 50%;
+  top: calc(-1 * min(var(--h) * 0.09, var(--h) - 100cqh));
+  translate: calc(-50% + var(--px, 0px)) var(--py, 0px);
+  transition: translate 500ms ease-out;
+}
+/* A low frame, beside KEY and BRAIN, is centred on her face. */
+.ayra-short .ayra-figure {
+  top: calc(var(--h) * -0.25);
+}
+.ayra-frame::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 34%;
+  background: linear-gradient(to top, var(--navy-deep) 22%, transparent);
+}
+.ayra-figure img {
+  position: absolute;
+  max-width: none;
+  pointer-events: none;
+  user-select: none;
+}
+.ayra-breath {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 100%;
+  animation: breath 5.6s ease-in-out infinite;
+}
+.ayra-think .ayra-breath {
+  animation: think 4.2s ease-in-out infinite;
+}
+.ayra-talk .ayra-breath {
+  animation: talk 3.1s ease-in-out infinite;
+}
+@keyframes breath {
+  50% {
+    transform: scale(1.009, 1.012);
+  }
+}
+@keyframes think {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(-1.3deg) translateX(-0.6%) scale(1.012);
+  }
+}
+@keyframes talk {
+  25% {
+    transform: rotate(0.55deg) scale(1.008);
+  }
+  60% {
+    transform: rotate(-0.5deg) translateY(0.25%) scale(1.012);
+  }
+}
+@keyframes level {
+  0%,
+  100% {
+    transform: scaleY(0.25);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+.level > span {
+  animation: level 700ms ease-in-out infinite;
+}
+
+.view-in {
+  animation: view-in 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes view-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.still *,
+.still *::before,
+.still *::after {
+  animation: none !important;
+  transition-duration: 1ms !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition-duration: 1ms !important;
   }
 }

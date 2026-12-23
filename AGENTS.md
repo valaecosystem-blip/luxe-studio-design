@@ -28,3 +28,12 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Boss Panel structure
+
+- All saved data goes through `src/lib/boss/store.ts` (zustand, browser storage), so it can move to a backend in one place.
+- Every change calls `change(...)` there, which also writes the audit line; use `quiet(...)` only for view settings, because the history must be complete.
+- Actions needing approval are stored as an `Effect` and run only inside `decide`, so nothing can bypass the Boss.
+- The nine modules and their pages are declared in `src/lib/boss/modules.ts`; the sidebar, search and AYRA all read from it.
+- The open page lives in the URL (`v`, `split`); on phones no `v` means AYRA fills the screen.
+- Views use container queries (`@3xl:`), not screen breakpoints, because panes are resizable.
