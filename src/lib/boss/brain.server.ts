@@ -168,7 +168,11 @@ export async function think(input: Ask) {
                     ? media.map((f) =>
                         f.kind === "pdf"
                           ? { type: "input_file" as const, filename: f.name, file_data: f.data }
-                          : { type: "input_image" as const, image_url: f.data },
+                          : {
+                              type: "input_image" as const,
+                              detail: "auto" as const,
+                              image_url: f.data,
+                            },
                       )
                     : []),
                 ],

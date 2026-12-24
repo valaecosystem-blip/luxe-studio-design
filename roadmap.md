@@ -9,4 +9,5 @@
 - [ ] AYRA: smile, more face reactions and body movement, smoother and more realistic
 - [ ] Phone: show only the module bar on the right side; clients can also ask the agent questions there
 - [ ] Licence module: keys, tracking and suspension for franchise, reseller and influencer accounts; review subscriptions in Finance
-- [ ] Add photo/file button under the agent chat, plus premium polish
+- [ ] AYRA sidebar rebuild (Task file, 24 Dec 2026): code written; still to check in the running app: layout on desktop and phone, Google/Cloud login, saved passwords, attachments, schedules, voice
+- [ ] GitHub/Copilot one-click login: needs the Boss's own GitHub app registration

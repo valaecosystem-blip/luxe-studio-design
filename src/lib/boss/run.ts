@@ -233,7 +233,9 @@ export async function runTask(id: string) {
   useAyra.setState({ mode: "thinking" });
   // Pressing Run Now, "Do it" or Auto mode is the permission, so nothing asks again here.
   const known = isKnown(task.title);
-  let r = await (known ? carryOut(task.title, who) : respond(task.title, who, [])).catch(failed);
+  let r: Reply = await (known ? carryOut(task.title, who) : respond(task.title, who, [])).catch(
+    failed,
+  );
   if (r.ask) r = await carryOut(r.ask, who).catch(failed);
   if (r.stuck) {
     s.moveTask(id, "queued");
