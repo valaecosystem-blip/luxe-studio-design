@@ -190,7 +190,8 @@ export function Choice<T extends string>({
 export type Field = {
   name: string;
   label: string;
-  type?: "text" | "number" | "date" | "datetime-local" | "email" | "textarea" | "select";
+  type?:
+    "text" | "number" | "date" | "datetime-local" | "email" | "password" | "textarea" | "select";
   options?: { value: string; label: string }[];
   required?: boolean;
   value?: string;
@@ -269,6 +270,7 @@ export function FormDialog({
                   <Input
                     {...common}
                     type={f.type ?? "text"}
+                    {...(f.type === "password" ? { autoComplete: "new-password" } : {})}
                     {...(f.type === "number"
                       ? { min: "0.01", step: "0.01", inputMode: "decimal" as const }
                       : {})}

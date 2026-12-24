@@ -114,6 +114,8 @@ export type Meeting = {
 
 export type TaskStatus = "queued" | "doing" | "blocked" | "failed" | "review" | "done";
 
+export type Repeat = "once" | "day" | "week" | "month";
+
 export type Task = {
   id: string;
   title: string;
@@ -123,6 +125,8 @@ export type Task = {
   status: TaskStatus;
   retries: number;
   createdAt: string;
+  /** Set when AYRA should start it by herself at a time. */
+  run?: { at: string; repeat: Repeat; paused: boolean; asked?: string };
   example?: boolean;
 };
 
@@ -147,6 +151,10 @@ export type VaultKey = {
   label: string;
   login: string;
   icon?: string;
+  /** A password for it is kept, encrypted, in the Boss's vault. */
+  saved?: boolean;
+  /** In Auto mode AYRA may use it without asking. Missing means yes. */
+  auto?: boolean;
   access: string[];
   at: string;
 };
@@ -159,7 +167,11 @@ export type ChatLine = {
   view?: string;
   /** Who the Boss was working with; missing means AYRA. */
   with?: string;
+  files?: { name: string; thumb?: string }[];
+  /** An action that waits for the Boss's yes, in Manual mode. */
+  ask?: { command: string; taskId?: string; state: "open" | "yes" | "no" };
 };
+export type BrainId = "local" | "cloud" | "claude" | "codex";
 export type AppError = { id: string; at: string; text: string };
 
 export type PaneId = "main" | "split";
@@ -227,12 +239,21 @@ export type State = {
   events: BossEvent[];
   errors: AppError[];
   chat: ChatLine[];
+  /** Which brain answers. "local" follows set commands on this device. */
+  brain: BrainId;
+  /** AYRA's two output lists show only what came after these moments. */
+  clearedAt: string;
+  logClearedAt: string;
   seenAt: string;
   examples: boolean;
   tabs: string[];
   prefs: {
     side: "left" | "right";
     ayraOpen: boolean;
+    /** Auto works without asking; otherwise AYRA asks before each action. */
+    auto: boolean;
+    /** Stopped, AYRA answers nothing and starts nothing. */
+    running: boolean;
     sound: boolean;
     volume: number;
     voice: boolean;

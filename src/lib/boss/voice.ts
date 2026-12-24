@@ -1,10 +1,5 @@
 import { create } from "zustand";
 
-import { doWork, parseWork } from "@/lib/browser/commands";
-
-import { answer } from "./ayra";
-import { nowIso, uid } from "./fmt";
-import { play } from "./sound";
 import { useBoss } from "./store";
 
 export type Mouth = "closed" | "oh" | "ah";
@@ -36,7 +31,6 @@ type Recognition = {
 
 let recognition: Recognition | null = null;
 let ticker = 0;
-let thinking = 0;
 let turn = 0;
 
 function shape(ch: string): Mouth {
@@ -45,9 +39,11 @@ function shape(ch: string): Mouth {
   return "oh";
 }
 
+/** Changes whenever the Boss starts something new, so a late reply knows not to speak. */
+export const currentTurn = () => turn;
+
 export function hush() {
   window.clearInterval(ticker);
-  window.clearTimeout(thinking);
   turn += 1;
   if ("speechSynthesis" in window) window.speechSynthesis.cancel();
   useAyra.setState({ mode: "idle", mouth: "closed" });
@@ -65,7 +61,8 @@ export function speak(text: string) {
   };
   useAyra.setState({ mode: "speaking" });
   if (useBoss.getState().prefs.voice && "speechSynthesis" in window) {
-    const voices = window.speechSynthesis.getVoices().filter((v) => v.lang.startsWith("en"));
+    const lang = /[\u0900-\u097f]/.test(text) ? "hi" : "en";
+    const voices = window.speechSynthesis.getVoices().filter((v) => v.lang.startsWith(lang));
     const voice =
       voices.find((v) => /female|samantha|zira|heera|aria|jenny|neerja/i.test(v.name)) ??
       voices.find((v) => v.lang === "en-IN") ??
@@ -96,44 +93,12 @@ export function speak(text: string) {
   }, 80);
 }
 
-/** One sentence from the Boss: AYRA carries it out, replies, and may point at a page. */
-export function tellAyra(text: string, open?: (view: string) => void) {
-  const said = text.trim();
-  if (!said) return;
-  hush();
-  const partner = useBoss.getState().talkTo;
-  const mine = turn;
-  const add = (who: "boss" | "ayra", line: string, view?: string) =>
-    useBoss.getState().quiet((s) => {
-      s.chat.push({
-        id: uid(),
-        who,
-        text: line,
-        at: nowIso(),
-        with: partner,
-        ...(view ? { view } : {}),
-      });
-      s.chat = s.chat.slice(-200);
-    });
-  add("boss", said);
-  useAyra.setState({ mode: "thinking", heard: "", problem: "" });
-  thinking = window.setTimeout(async () => {
-    const work = parseWork(said);
-    const { reply, view } = work ? await doWork(work, partner) : answer(said, partner);
-    add("ayra", reply, view);
-    // The Boss moved on while she worked: keep the reply, but don't talk over him.
-    if (mine !== turn) return;
-    play("good");
-    speak(reply);
-    if (view) open?.(view);
-  }, 420);
-}
-
 export function stopListening() {
   recognition?.stop();
 }
 
-export function listen(open?: (view: string) => void) {
+/** Listens once and hands over what was said. The language follows the browser. */
+export function listen(done: (said: string) => void) {
   const w = window as unknown as Record<string, (new () => Recognition) | undefined>;
   const Ctor = w["SpeechRecognition"] ?? w["webkitSpeechRecognition"];
   hush();
@@ -148,7 +113,7 @@ export function listen(open?: (view: string) => void) {
   recognition?.abort();
   const r = new Ctor();
   recognition = r;
-  r.lang = "en-IN";
+  r.lang = navigator.language || "en-IN";
   r.interimResults = true;
   r.onresult = (e) => {
     finalText = Array.from(e.results)
@@ -170,7 +135,7 @@ export function listen(open?: (view: string) => void) {
   r.onend = () => {
     if (recognition === r) recognition = null;
     useAyra.setState({ mode: "idle", heard: "" });
-    if (!failed && finalText) tellAyra(finalText, open);
+    if (!failed && finalText) done(finalText);
   };
   useAyra.setState({ mode: "listening", heard: "", problem: "" });
   try {

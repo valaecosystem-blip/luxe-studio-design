@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { answer, parse } from "@/lib/boss/ayra";
 import { memoriesFor } from "@/lib/boss/memory";
+import { mustAsk, runDue } from "@/lib/boss/run";
+import { dueTasks, nextRun } from "@/lib/boss/schedule";
 import { newTask, useBoss } from "@/lib/boss/store";
 
 const s = () => useBoss.getState();
@@ -138,5 +140,77 @@ describe("BRAIN", () => {
     expect(answer("what do you remember about Acme").reply).not.toContain("prefers calls");
     s().quiet((d) => void d.memories[0]?.shared.push("ayra"));
     expect(answer("what do you remember about Acme").reply).toContain("prefers calls");
+  });
+});
+
+describe("AYRA's modes and schedule", () => {
+  it("Manual asks before every change, Auto only for logins without Auto-Approve", () => {
+    s().quiet((d) => {
+      d.keys.push({
+        id: "k",
+        url: "https://github.com",
+        label: "GitHub",
+        login: "",
+        access: [],
+        at: "",
+        auto: false,
+      });
+      d.prefs.auto = false;
+    });
+    expect(mustAsk("add task Call the bank")).toBe(true);
+    expect(mustAsk("open finance")).toBe(false);
+    s().quiet((d) => void (d.prefs.auto = true));
+    expect(mustAsk("add task Call the bank")).toBe(false);
+    expect(mustAsk("log in to GitHub")).toBe(true);
+    s().quiet((d) => void (d.keys[0] && (d.keys[0].auto = true)));
+    expect(mustAsk("log in to GitHub")).toBe(false);
+  });
+
+  it("starts only tasks that are due and not paused, and repeats them from now on", () => {
+    const now = new Date(2026, 11, 24, 9, 0);
+    const run = (h: number, paused = false) => ({
+      at: new Date(2026, 11, 24, h, 0).toISOString(),
+      repeat: "day" as const,
+      paused,
+    });
+    const list = [
+      newTask({ id: "due", title: "a", run: run(8) }),
+      newTask({ id: "later", title: "b", run: run(10) }),
+      newTask({ id: "paused", title: "c", run: run(8, true) }),
+      newTask({ id: "plain", title: "d" }),
+    ];
+    expect(dueTasks(list, now).map((t) => t.id)).toEqual(["due"]);
+    const missed = new Date(2026, 11, 20, 8, 0).toISOString();
+    expect(nextRun(missed, "day", now)).toBe(new Date(2026, 11, 25, 8, 0).toISOString());
+    expect(nextRun(missed, "week", now)).toBe(new Date(2026, 11, 27, 8, 0).toISOString());
+  });
+
+  it("runs a due task in Auto, but only asks in Manual, and does nothing when stopped", async () => {
+    const plan = () =>
+      s().quiet((d) => {
+        d.tasks = [
+          newTask({
+            id: "t",
+            title: "remember that rent is due",
+            run: { at: "2020-01-01T08:00:00.000Z", repeat: "once", paused: false },
+          }),
+        ];
+      });
+    plan();
+    s().quiet((d) => void (d.prefs.running = false));
+    await runDue();
+    expect(s().memories).toHaveLength(0);
+    s().quiet((d) => {
+      d.prefs.running = true;
+      d.prefs.auto = false;
+    });
+    await runDue();
+    await runDue();
+    expect(s().memories).toHaveLength(0);
+    expect(s().chat.filter((l) => l.ask?.state === "open")).toHaveLength(1);
+    s().quiet((d) => void (d.prefs.auto = true));
+    await runDue();
+    expect(s().memories).toHaveLength(1);
+    expect(s().tasks[0]?.status).toBe("review");
   });
 });

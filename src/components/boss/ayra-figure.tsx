@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 const EYES = { left: "30.816%", top: "33.691%", width: "38.628%", height: "7.812%" };
 const MOUTH = { left: "38.194%", top: "45.166%", width: "23.438%", height: "10.01%" };
 
-export function AyraFigure({ className }: { className?: string }) {
+export function AyraFigure() {
   const mode = useAyra((s) => s.mode);
   const mouth = useAyra((s) => s.mouth);
   const [blink, setBlink] = useState(false);
@@ -47,7 +47,7 @@ export function AyraFigure({ className }: { className?: string }) {
   }, []);
 
   return (
-    <div className={cn("ayra-frame", className)}>
+    <div className="ayra-frame">
       <div
         ref={figure}
         className={cn(

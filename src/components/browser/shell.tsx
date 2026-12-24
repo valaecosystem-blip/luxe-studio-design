@@ -20,7 +20,7 @@ import { cn } from "@/lib/utils";
 
 import { AyraPanel } from "../boss/ayra-panel";
 import { FormDialog } from "../boss/kit";
-import { Notifications, Spaces, useWide } from "../boss/shell";
+import { Spaces, useWide } from "../boss/shell";
 import { Editor } from "./editor";
 import { Preview } from "./preview";
 import { AddressBar, WebTab } from "./web";
@@ -47,14 +47,16 @@ export default function BrowserShell() {
       <main className="h-full">
         <h1 className="sr-only">Agent Browser</h1>
         <AyraPanel
-          immersive
+          phone
           corner={
             <Button
-              variant="secondary"
-              className="h-11 rounded-xl"
+              size="icon-sm"
+              variant="ghost"
+              className="rounded-lg"
+              aria-label="Workspace"
               onClick={() => void navigate({ search: { w: "work" } })}
             >
-              <LayoutGrid /> Workspace
+              <LayoutGrid />
             </Button>
           }
         />
@@ -75,7 +77,6 @@ export default function BrowserShell() {
             AYRA
           </Button>
         )}
-        <Notifications />
       </header>
       <div className="flex min-h-0 flex-1 gap-3">
         {on ? (
@@ -87,7 +88,7 @@ export default function BrowserShell() {
           </div>
         )}
         {desktop && ayraOpen && (
-          <div className="w-[21rem] shrink-0 overflow-hidden rounded-2xl">
+          <div className="w-[21rem] shrink-0 overflow-hidden rounded-xl border">
             <AyraPanel />
           </div>
         )}

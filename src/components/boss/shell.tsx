@@ -1,16 +1,5 @@
 import { getRouteApi, Link } from "@tanstack/react-router";
-import {
-  ArrowLeftRight,
-  Bell,
-  Columns2,
-  Globe,
-  Home,
-  LayoutGrid,
-  Search,
-  Settings2,
-  UserRound,
-  X,
-} from "lucide-react";
+import { AppWindow, Columns2, Home, LayoutGrid, UserRound, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Group, Panel, Separator, useDefaultLayout } from "react-resizable-panels";
 
@@ -18,12 +7,13 @@ import portrait from "@/assets/ayra-portrait.webp.asset.json";
 import badge from "@/assets/software-vala-badge.png.asset.json";
 import wordmark from "@/assets/software-vala-wordmark.png.asset.json";
 import { Button } from "@/components/ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { nowIso, uid } from "@/lib/boss/fmt";
+import { startLink } from "@/lib/boss/link";
 import { MODULES, moduleById, readView, viewTitle, type BossModule } from "@/lib/boss/modules";
 import { PaneContext, useGo } from "@/lib/boss/nav";
 import { play } from "@/lib/boss/sound";
+import { runDue } from "@/lib/boss/run";
 import { useBoss } from "@/lib/boss/store";
 import type { ModuleId } from "@/lib/boss/types";
 import { cn } from "@/lib/utils";
@@ -31,7 +21,6 @@ import { cn } from "@/lib/utils";
 import { AyraPanel } from "./ayra-panel";
 import { CommandCenter } from "./command-center";
 import { View } from "./view";
-import { EventList } from "./views/reports";
 
 const route = getRouteApi("/");
 
@@ -79,8 +68,12 @@ export function Frame({ children }: { children: ReactNode }) {
       }
       boss().sweep();
       setReady(true);
+      startLink();
     });
-    const minute = window.setInterval(() => boss().sweep(), 60_000);
+    const minute = window.setInterval(() => {
+      boss().sweep();
+      void runDue();
+    }, 20_000);
     const caught = (text: string) =>
       boss().quiet((s) => {
         s.errors.unshift({ id: uid(), at: nowIso(), text: text.slice(0, 300) });
@@ -137,7 +130,7 @@ export function BossShell() {
 
 const SPACES = [
   { to: "/" as const, name: "Boss Panel", Icon: LayoutGrid },
-  { to: "/browser" as const, name: "Agent Browser", Icon: Globe },
+  { to: "/browser" as const, name: "Agent Browser", Icon: AppWindow },
 ];
 
 /** Moves between the two workspaces. They share AYRA, KEY, BRAIN, people and approvals. */
@@ -182,68 +175,9 @@ function Layout() {
   }, []);
   return (
     <>
-      {desktop ? (
-        <Desktop search={() => setSearching(true)} />
-      ) : (
-        <Phone search={() => setSearching(true)} />
-      )}
+      {desktop ? <Desktop /> : <Phone />}
       <CommandCenter open={searching} onOpenChange={setSearching} />
     </>
-  );
-}
-
-export function Notifications() {
-  const { events, seenAt, quiet } = useBoss();
-  const go = useGo();
-  const [open, setOpen] = useState(false);
-  const notes = events.filter((e) => e.level !== "info");
-  const fresh = notes.filter((e) => e.at > seenAt).length;
-  return (
-    <Popover
-      open={open}
-      onOpenChange={(o) => {
-        setOpen(o);
-        if (!o) quiet((s) => void (s.seenAt = nowIso()));
-      }}
-    >
-      <PopoverTrigger asChild>
-        <Button
-          size="icon"
-          variant="secondary"
-          className="relative"
-          aria-label={fresh ? `Notifications, ${fresh} new` : "Notifications"}
-        >
-          <Bell />
-          {fresh > 0 && (
-            <span className="absolute -top-1.5 -right-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-lime px-1 text-xs font-bold text-ink">
-              {fresh > 99 ? "99+" : fresh}
-            </span>
-          )}
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="end" className="w-[min(24rem,calc(100vw-2rem))] rounded-xl p-0">
-        <h2 className="border-b px-4 py-3 text-lg font-semibold">Notifications</h2>
-        <div className="max-h-96 overflow-y-auto p-4">
-          {notes.length ? (
-            <EventList events={notes.slice(0, 20)} />
-          ) : (
-            <p className="text-sm text-muted-foreground">Nothing needs your attention.</p>
-          )}
-        </div>
-        <div className="border-t p-2">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              setOpen(false);
-              go("reports/audit");
-            }}
-          >
-            See the full history
-          </Button>
-        </div>
-      </PopoverContent>
-    </Popover>
   );
 }
 
@@ -396,7 +330,7 @@ export function Grip({ flat = false }: { flat?: boolean }) {
   );
 }
 
-function Desktop({ search }: { search: () => void }) {
+function Desktop() {
   const { v = "home" } = route.useSearch();
   const { prefs, quiet } = useBoss();
   const go = useGo();
@@ -406,10 +340,15 @@ function Desktop({ search }: { search: () => void }) {
   const opened = panel ? moduleById(panel) : undefined;
   const docked = !!opened && roomy;
   const left = prefs.side === "left";
-  const ids = [...(docked ? ["side"] : []), "work", ...(prefs.ayraOpen ? ["ayra"] : [])];
+  const ids = [...(docked ? ["side"] : []), "work"];
   const layout = useDefaultLayout({
-    id: `boss-zones-${prefs.side}`,
+    id: `boss-work-${prefs.side}`,
     panelIds: left ? ids : [...ids].reverse(),
+    onlySaveAfterUserInteractions: true,
+  });
+  const whole = useDefaultLayout({
+    id: "boss-and-ayra",
+    panelIds: ["boss", ...(prefs.ayraOpen ? ["ayra"] : [])],
     onlySaveAfterUserInteractions: true,
   });
 
@@ -481,73 +420,59 @@ function Desktop({ search }: { search: () => void }) {
       maxSize={640}
       groupResizeBehavior="preserve-pixel-size"
     >
-      <div className="h-full overflow-hidden rounded-2xl shadow-[0_0_0_1px_oklch(1_0_0/10%),0_24px_40px_-24px_oklch(0.08_0.03_264)]">
-        <AyraPanel />
+      <div className="h-full py-3 pr-3">
+        <div className="h-full overflow-hidden rounded-xl border">
+          <AyraPanel />
+        </div>
       </div>
     </Panel>
   );
   const grip = (k: string) => <Grip key={k} />;
-  const zones = [side, side && grip("g1"), work, ayra && grip("g2"), ayra];
+  const zones = [side, side && grip("g1"), work];
 
   return (
     <div className="flex h-full flex-col">
       <ExampleBar />
-      <header className="flex h-16 shrink-0 items-center gap-3 px-3">
-        <button
-          type="button"
-          onClick={() => go("home")}
-          aria-label="Software Vala, go to the overview"
-          className="key shrink-0 cursor-pointer rounded-lg px-2 py-1 [--face:white]"
-        >
-          <img src={wordmark.url} alt="" className="h-9 w-auto" />
-        </button>
-        <Spaces here="/" />
-        <button
-          type="button"
-          onClick={search}
-          className="well mx-auto flex h-10 max-w-xl min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-xl px-3.5 text-left text-muted-foreground transition-colors hover:text-foreground"
-        >
-          <Search aria-hidden className="size-4 shrink-0" />
-          <span className="truncate">Search or give an instruction</span>
-          <kbd className="ml-auto hidden font-sans text-xs lg:block">Ctrl K</kbd>
-        </button>
-        <Button
-          size="icon"
-          variant="secondary"
-          aria-label="Move the sidebar to the other side"
-          title="Move the sidebar to the other side"
-          onClick={() => quiet((s) => void (s.prefs.side = left ? "right" : "left"))}
-        >
-          <ArrowLeftRight />
-        </Button>
-        <Notifications />
-        <Button
-          size="icon"
-          variant="secondary"
-          aria-label="Your preferences"
-          title="Your preferences"
-          onClick={() => go("preferences")}
-        >
-          <Settings2 />
-        </Button>
-        {!prefs.ayraOpen && (
-          <button
-            type="button"
-            onClick={() => quiet((s) => void (s.prefs.ayraOpen = true))}
-            className="flex h-10 shrink-0 cursor-pointer items-center gap-2.5 rounded-full bg-mint pr-4 pl-1 font-semibold text-ink"
-          >
-            <AyraFace className="size-8" />
-            Show AYRA
-          </button>
-        )}
-      </header>
-      <div className="flex min-h-0 flex-1 gap-3 px-3 pb-3">
-        {left && rail}
-        <Group key={prefs.side} className="min-w-0 flex-1" {...layout}>
-          {left ? zones : [...zones].reverse()}
-        </Group>
-        {!left && rail}
-      </div>
+      <Group className="min-h-0 flex-1" {...whole}>
+        <Panel id="boss" minSize={400}>
+          <div className="flex h-full flex-col">
+            <header className="flex h-16 shrink-0 items-center gap-3 px-3">
+              <button
+                type="button"
+                onClick={() => go("home")}
+                aria-label="Software Vala, go to the overview"
+                className="key shrink-0 cursor-pointer rounded-lg px-2 py-1 [--face:white]"
+              >
+                <img src={wordmark.url} alt="" className="h-9 w-auto" />
+              </button>
+              <Spaces here="/" />
+              <span className="flex-1" />
+              <Button variant="ghost" className="rounded-lg" onClick={() => go("preferences")}>
+                Preferences
+              </Button>
+              {!prefs.ayraOpen && (
+                <button
+                  type="button"
+                  onClick={() => quiet((s) => void (s.prefs.ayraOpen = true))}
+                  className="flex h-10 shrink-0 cursor-pointer items-center gap-2.5 rounded-full bg-mint pr-4 pl-1 font-semibold text-ink"
+                >
+                  <AyraFace className="size-8" />
+                  Show AYRA
+                </button>
+              )}
+            </header>
+            <div className="flex min-h-0 flex-1 gap-3 px-3 pb-3">
+              {left && rail}
+              <Group key={prefs.side} className="min-w-0 flex-1" {...layout}>
+                {left ? zones : [...zones].reverse()}
+              </Group>
+              {!left && rail}
+            </div>
+          </div>
+        </Panel>
+        {ayra && <Grip />}
+        {ayra}
+      </Group>
     </div>
   );
 }
@@ -691,7 +616,7 @@ function Workspace({ view }: { view: string }) {
                         setSplit(view);
                       }}
                     >
-                      <ArrowLeftRight /> Swap sides
+                      Swap sides
                     </Button>
                     <Button
                       size="icon-sm"
@@ -728,7 +653,7 @@ function Pane({ children, bar }: { children: ReactNode; bar?: ReactNode }) {
 }
 
 /** Phones open on AYRA. The workspace covers her only when the Boss asks for it. */
-function Phone({ search }: { search: () => void }) {
+function Phone() {
   const { v } = route.useSearch();
   const navigate = route.useNavigate();
   const go = useGo();
@@ -740,26 +665,17 @@ function Phone({ search }: { search: () => void }) {
         <ExampleBar />
         <div className="min-h-0 flex-1">
           <AyraPanel
-            immersive
+            phone
             corner={
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => go("home")}
-                  className="key flex h-11 cursor-pointer items-center gap-2 rounded-xl px-4 font-semibold text-foreground [--face:var(--navy-lift)]"
-                >
-                  <LayoutGrid className="size-4.5" /> Workspace
-                </button>
-                <Button
-                  size="icon"
-                  variant="secondary"
-                  className="size-11 rounded-xl"
-                  aria-label="Open the Agent Browser"
-                  onClick={() => go("browser")}
-                >
-                  <Globe />
-                </Button>
-              </div>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                className="rounded-lg"
+                aria-label="Workspace"
+                onClick={() => go("home")}
+              >
+                <LayoutGrid />
+              </Button>
             }
           />
         </div>
@@ -778,24 +694,11 @@ function Phone({ search }: { search: () => void }) {
           <AyraFace className="size-9" />
           AYRA
         </button>
-        <Button
-          size="icon"
-          variant="secondary"
-          className="size-11"
-          aria-label="Search"
-          onClick={search}
-        >
-          <Search />
+        <Button variant="ghost" className="rounded-lg px-3" onClick={() => go("browser")}>
+          Agent Browser
         </Button>
-        <Notifications />
-        <Button
-          size="icon"
-          variant="secondary"
-          className="size-11"
-          aria-label="Your preferences"
-          onClick={() => go("preferences")}
-        >
-          <Settings2 />
+        <Button variant="ghost" className="rounded-lg px-3" onClick={() => go("preferences")}>
+          Preferences
         </Button>
       </header>
       <main className="@container min-h-0 flex-1 overflow-y-auto px-3 pt-1 pb-6">

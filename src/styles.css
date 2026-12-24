@@ -43,6 +43,7 @@
   --color-royal: var(--royal);
   --color-iris: var(--iris);
   --color-ink: var(--ink);
+  --color-amber: var(--amber);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -104,6 +105,8 @@
   --royal: oklch(0.44 0.149 258);
   --iris: oklch(0.655 0.187 258);
   --ink: oklch(0.187 0.032 264);
+  --amber: oklch(0.83 0.16 85);
+  --portrait: linear-gradient(rgb(14 25 41) 60%, rgb(9 20 35));
   --card: var(--navy);
   --card-foreground: var(--foreground);
   --popover: oklch(0.262 0.046 265);
@@ -249,30 +252,33 @@
 }
 
 /* AYRA: the figure always covers its frame, and expressions sit on it by percentage. */
+.ayra-panel {
+  container: ayra / size;
+  display: grid;
+  grid-template: 2.75rem 47% 3.25rem minmax(0, 1fr) auto / minmax(0, 1fr);
+}
+/* On a short screen an open tool takes the message box's room instead of AYRA's. */
+@container ayra (max-height: 44rem) {
+  .ayra-panel[data-tool] > .ayra-foot {
+    display: none;
+  }
+}
+/* Her whole head stays in view, centred; the portrait's own backdrop fills any side room. */
 .ayra-frame {
+  position: relative;
   container-type: size;
   overflow: hidden;
+  background: var(--portrait);
 }
 .ayra-figure {
-  --h: max(100cqh, calc(100cqw * 16 / 9));
+  --h: max(100cqh, min(calc(100cqw * 16 / 9), 205cqh));
   position: absolute;
   height: var(--h);
   aspect-ratio: 9 / 16;
   left: 50%;
-  top: calc(-1 * min(var(--h) * 0.09, var(--h) - 100cqh));
+  top: min(0px, calc(50cqh - var(--h) * 0.36));
   translate: calc(-50% + var(--px, 0px)) var(--py, 0px);
   transition: translate 500ms ease-out;
-}
-/* A low frame, beside KEY and BRAIN, is centred on her face. */
-.ayra-short .ayra-figure {
-  top: calc(var(--h) * -0.25);
-}
-.ayra-frame::after {
-  content: "";
-  position: absolute;
-  inset: auto 0 0;
-  height: 34%;
-  background: linear-gradient(to top, var(--navy-deep) 22%, transparent);
 }
 .ayra-figure img {
   position: absolute;

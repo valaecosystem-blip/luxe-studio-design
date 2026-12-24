@@ -2,8 +2,8 @@ import { useNavigate, useRouter } from "@tanstack/react-router";
 import { createContext, useCallback, useContext } from "react";
 
 import { readView } from "./modules";
+import { tellAyra } from "./run";
 import { useBoss } from "./store";
-import { tellAyra } from "./voice";
 
 /** Which half of the split workspace a view sits in, so its links stay in that half. */
 export const PaneContext = createContext<"main" | "split">("main");

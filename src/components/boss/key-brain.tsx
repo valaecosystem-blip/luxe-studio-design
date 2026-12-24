@@ -1,16 +1,32 @@
 import { useServerFn } from "@tanstack/react-start";
-import { Search } from "lucide-react";
-import { useState } from "react";
+import { LovableMark } from "@lovable.dev/cloud-auth-js/react";
+import {
+  Asterisk,
+  Check,
+  Eye,
+  EyeOff,
+  Github,
+  Mic,
+  Plus,
+  Save,
+  SquareTerminal,
+  Trash2,
+} from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { ago, nowIso, uid } from "@/lib/boss/fmt";
-import { useGo } from "@/lib/boss/nav";
+import { Textarea } from "@/components/ui/textarea";
+import { forgetPassword, keepPassword, showPassword } from "@/lib/boss/brain.functions";
+import { nowIso, uid } from "@/lib/boss/fmt";
+import { signIn, signOut, useLink } from "@/lib/boss/link";
 import { memoriesFor } from "@/lib/boss/memory";
+import { useGo } from "@/lib/boss/nav";
+import { openLogin } from "@/lib/boss/run";
 import { useBoss } from "@/lib/boss/store";
-import type { Memory, VaultKey } from "@/lib/boss/types";
+import type { BrainId, VaultKey } from "@/lib/boss/types";
+import { listen, stopListening, useAyra } from "@/lib/boss/voice";
 import { checkSite } from "@/lib/browser/site.functions";
-import { openWeb } from "@/lib/browser/workspace";
 import { cn } from "@/lib/utils";
 
 import { FormDialog, SureButton, SwitchRow } from "./kit";
@@ -87,275 +103,551 @@ function AgentChips({
 const flip = (list: string[], id: string) =>
   list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
 
+const GOOGLE = [
+  [
+    "#4285F4",
+    "M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z",
+  ],
+  [
+    "#34A853",
+    "M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z",
+  ],
+  [
+    "#FBBC05",
+    "M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z",
+  ],
+  [
+    "#EA4335",
+    "M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z",
+  ],
+];
+const GoogleMark = () => (
+  <svg aria-hidden="true" viewBox="0 0 24 24">
+    {GOOGLE.map(([fill, d]) => (
+      <path key={fill} fill={fill} d={d} />
+    ))}
+  </svg>
+);
+
+function Provider({
+  icon,
+  name,
+  status,
+  on,
+  onPress,
+  label,
+}: {
+  icon: ReactNode;
+  name: string;
+  status: string;
+  on: boolean;
+  onPress: () => void;
+  label: string;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={`${label}. ${status}`}
+      onClick={onPress}
+      className="flex min-w-0 cursor-pointer items-center gap-3 rounded-lg border p-3 text-left transition-colors hover:bg-foreground/8 [&_svg]:size-4.5 [&_svg]:shrink-0"
+    >
+      {icon}
+      <span className="min-w-0">
+        <span className="block truncate text-sm font-medium">{name}</span>
+        <span
+          className={cn(
+            "flex items-center gap-1 text-xs [&_svg]:size-3",
+            on ? "text-mint" : "text-muted-foreground",
+          )}
+        >
+          {on && <Check />}
+          <span className="truncate">{status}</span>
+        </span>
+      </span>
+    </button>
+  );
+}
+
 export function KeyPanel() {
-  const { keys, keyOn, change } = useBoss();
+  const { keys, keyOn, brain, change } = useBoss();
+  const link = useLink();
+  const boss = link.state === "boss";
+  const [adding, setAdding] = useState<{ url?: string } | null>(null);
   const [bad, setBad] = useState("");
   const look = useServerFn(checkSite);
-  const go = useGo();
-  const agentName = (id: string) => useBoss.getState().agents.find((a) => a.id === id)?.name ?? id;
-  const toggle = (k: VaultKey, id: string) =>
-    change(
-      "roles",
-      `${k.access.includes(id) ? "Removed" : "Gave"} ${agentName(id)} access to ${k.label}`,
-      (s) => {
-        const key = s.keys.find((x) => x.id === k.id);
-        if (key) key.access = flip(key.access, id);
-      },
-    );
+  const google = boss && link.via.includes("google");
+  const cloud = boss && link.via.some((v) => v !== "google");
+
+  const pickBrain = (id: BrainId, name: string) => {
+    change("agents", `Chose ${name} as AYRA's brain`, (s) => void (s.brain = id));
+    if (!boss) void signIn("google");
+    else toast.success(`${name} is answering now`);
+  };
+  const add = async (v: Record<string, string>) => {
+    const site = siteOf(v["url"] ?? "");
+    if (!site) {
+      setBad("That website address doesn't look right. Try something like example.com.");
+      return;
+    }
+    setBad("");
+    const id = uid();
+    let saved = false;
+    if (v["password"])
+      try {
+        await keepPassword({ data: { id, password: v["password"] } });
+        saved = true;
+      } catch {
+        setBad("The password couldn't be saved. The website and ID are kept; please try again.");
+      }
+    // The website tells its own name and icon. If it doesn't answer, its address will do.
+    const found = await look({ data: { url: site.origin } }).catch(() => null);
+    const label = (found?.ok && found.title.split(/ [|\u2013\u2014-] /)[0]) || site.hostname;
+    change("roles", `Saved the login ${label}`, (s) => {
+      s.keys.unshift({
+        id,
+        url: site.href,
+        label,
+        ...(found?.ok ? { icon: found.icon } : {}),
+        login: v["login"] ?? "",
+        saved,
+        auto: true,
+        access: [],
+        at: nowIso(),
+      });
+    });
+  };
+
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-5">
+    <div className="space-y-3">
+      <div className="grid grid-cols-2 gap-2">
+        <Provider
+          icon={<GoogleMark />}
+          name="Google"
+          label="Continue with Google"
+          on={google}
+          status={google ? "Connected" : "Tap to log in"}
+          onPress={() => void signIn("google")}
+        />
+        <Provider
+          icon={<LovableMark />}
+          name="Cloud"
+          label="Continue with Lovable"
+          on={cloud}
+          status={cloud ? "Connected" : "Tap to log in"}
+          onPress={() => void signIn("lovable")}
+        />
+        <Provider
+          icon={<Asterisk />}
+          name="Claude"
+          label="Use Claude"
+          on={boss}
+          status={!boss ? "Tap to log in" : brain === "claude" ? "Answering" : "Ready"}
+          onPress={() => pickBrain("claude", "Claude")}
+        />
+        <Provider
+          icon={<SquareTerminal />}
+          name="Codex"
+          label="Use Codex"
+          on={boss}
+          status={!boss ? "Tap to log in" : brain === "codex" ? "Answering" : "Ready"}
+          onPress={() => pickBrain("codex", "Codex")}
+        />
+        <Provider
+          icon={<Github />}
+          name="GitHub / Copilot"
+          label="Save your GitHub login"
+          on={false}
+          status="Save login only"
+          onPress={() => setAdding({ url: "github.com/login" })}
+        />
+        <Provider
+          icon={<Plus />}
+          name="Social or Website"
+          label="Add a social or website login"
+          on={false}
+          status="Add any login"
+          onPress={() => setAdding({})}
+        />
+      </div>
+      {boss && (
+        <p className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+          <span className="min-w-0 truncate">{link.email}</span>
+          <button
+            type="button"
+            className="shrink-0 cursor-pointer underline underline-offset-4 hover:text-foreground"
+            onClick={() => void signOut()}
+          >
+            Log out
+          </button>
+        </p>
+      )}
+      {(link.problem || bad) && (
+        <p role="alert" className="text-sm text-destructive">
+          {link.problem || bad}
+          {link.state === "other" && (
+            <Button size="sm" variant="ghost" onClick={() => void signOut()}>
+              Log out
+            </Button>
+          )}
+        </p>
+      )}
+      <Button className="h-10 w-full rounded-lg" onClick={() => setAdding({})}>
+        <Plus /> Add Login
+      </Button>
+      {adding && (
+        <FormDialog
+          open
+          onOpenChange={(o) => !o && setAdding(null)}
+          title="Add Login"
+          description={
+            boss
+              ? "The password is encrypted. Only you can see it."
+              : "Connect Google or Cloud first to save a password too."
+          }
+          submit="Save Login"
+          fields={[
+            {
+              name: "url",
+              label: "Website",
+              required: true,
+              placeholder: "example.com",
+              value: adding.url ?? "",
+            },
+            { name: "login", label: "ID", placeholder: "Email, phone or username" },
+            ...(boss ? [{ name: "password", label: "Password", type: "password" as const }] : []),
+          ]}
+          onSubmit={add}
+        />
+      )}
+      <ul className={cn("space-y-2", !keyOn && "opacity-55")}>
+        {keys.map((k) => (
+          <Login key={k.id} k={k} />
+        ))}
+      </ul>
       <ul>
         <SwitchRow
-          title="KEY"
-          detail={keyOn ? "Chosen agents may use these accounts" : "No agent may use any account"}
+          title="Let AYRA use logins"
           on={keyOn}
           onChange={(on) =>
             change("power", `Turned KEY ${on ? "on" : "off"}`, (s) => void (s.keyOn = on))
           }
         />
       </ul>
-      <p className="mt-3 text-sm text-muted-foreground">
-        Register your accounts here. Passwords can't be saved yet; they need secure storage
-        connected first.
-      </p>
-      <div className="mt-4">
-        <FormDialog
-          title="Add an account"
-          description="Do not type a password here. Only the website and the login name are saved."
-          submit="Add account"
-          trigger={<Button size="sm">Add account</Button>}
-          fields={[
-            { name: "url", label: "Website", required: true, placeholder: "example.com" },
-            {
-              name: "label",
-              label: "Name",
-              placeholder: "Leave empty to use the website's own name",
-            },
-            { name: "login", label: "Login name", placeholder: "name@company.com" },
-          ]}
-          onSubmit={async (v) => {
-            const site = siteOf(v["url"] ?? "");
-            if (!site) {
-              setBad("That website address doesn't look right. Try something like example.com.");
-              return;
-            }
-            setBad("");
-            // The website tells its own name and icon. If it doesn't answer, its address will do.
-            const found = await look({ data: { url: site.origin } }).catch(() => null);
-            const label =
-              v["label"] ||
-              (found?.ok && found.title.split(/ [|\u2013\u2014-] /)[0]) ||
-              site.hostname;
-            change("roles", `Registered the account ${label}`, (s) => {
-              s.keys.unshift({
-                id: uid(),
-                url: site.origin,
-                label,
-                ...(found?.ok ? { icon: found.icon } : {}),
-                login: v["login"] ?? "",
-                access: [],
-                at: nowIso(),
-              });
-            });
-          }}
-        />
-        {bad && (
-          <p role="alert" className="mt-3 text-sm text-destructive">
-            {bad}
-          </p>
-        )}
-      </div>
-      <ul className={cn("mt-4", !keyOn && "opacity-55")}>
-        {keys.map((k) => (
-          <li key={k.id} className="border-t py-3.5">
-            <div className="flex items-center gap-3">
-              <SiteIcon url={k.url} label={k.label} {...(k.icon ? { icon: k.icon } : {})} />
-              <div className="min-w-0 flex-1">
-                <p className="truncate font-medium">{k.label}</p>
-                <p className="truncate text-sm text-muted-foreground">
-                  {k.login || siteOf(k.url)?.hostname}
-                </p>
-              </div>
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => {
-                  openWeb(k.url);
-                  go("browser");
-                }}
-              >
-                Open
-              </Button>
-              <SureButton
-                onSure={() =>
-                  change(
-                    "roles",
-                    `Removed the account ${k.label}`,
-                    (s) => void (s.keys = s.keys.filter((x) => x.id !== k.id)),
-                  )
-                }
-              >
-                Remove
-              </SureButton>
-            </div>
-            <AgentChips
-              label={`Agents who may use ${k.label}`}
-              picked={k.access}
-              onToggle={(id) => toggle(k, id)}
-            />
-          </li>
-        ))}
-      </ul>
     </div>
   );
 }
 
-export function BrainPanel() {
-  const { memories, agents, brainOn, change } = useBoss();
-  const [q, setQ] = useState("");
-  const picked = useBoss((s) => s.talkTo);
-  const setWho = (id: string) => useBoss.getState().quiet((s) => void (s.talkTo = id));
-  // An agent removed while selected falls back to AYRA.
-  const who = agents.some((a) => a.id === picked) ? picked : "ayra";
-  const owners = [
-    { value: "ayra", label: "AYRA" },
-    ...agents.map((a) => ({ value: a.id, label: a.name })),
-  ];
-  const nameOf = (id: string) => owners.find((o) => o.value === id)?.label ?? id;
-  const own = memoriesFor(memories, who);
-  const hits = own.filter((m) => m.text.toLowerCase().includes(q.toLowerCase()));
-  const edit = (m: Memory, text: string) =>
-    change("system", `Edited a memory of ${nameOf(m.scope)}`, (s) => {
-      const x = s.memories.find((y) => y.id === m.id);
-      if (x) x.text = text;
+function Login({ k }: { k: VaultKey }) {
+  const { change } = useBoss();
+  const boss = useLink((s) => s.state === "boss");
+  const [seen, setSeen] = useState("");
+  const [busy, setBusy] = useState(false);
+  const look = useServerFn(checkSite);
+  const go = useGo();
+  const edit = (text: string, fn: (x: VaultKey) => void) =>
+    change("roles", text, (s) => {
+      const x = s.keys.find((y) => y.id === k.id);
+      if (x) fn(x);
+    });
+  const attempt = async (work: () => Promise<void>) => {
+    setBusy(true);
+    await work().catch(() => toast.error("That didn't work. Check your login and try again."));
+    setBusy(false);
+  };
+  const show = () =>
+    attempt(async () => {
+      if (seen) return setSeen("");
+      const { password } = await showPassword({ data: { id: k.id } });
+      if (password) setSeen(password);
+      else toast.error("No password is saved for this login.");
+    });
+  const test = () =>
+    attempt(async () => {
+      const found = await look({ data: { url: k.url } });
+      if (!found.ok) {
+        toast.error(`${k.label} didn't answer. Check the website address.`);
+        return;
+      }
+      const copied = await openLogin(k);
+      toast.success(
+        copied
+          ? `${k.label} is open. The password is copied: paste it to log in.`
+          : `${k.label} answers and is open. Log in there to test it.`,
+      );
+      go("browser");
+    });
+  const remove = () =>
+    attempt(async () => {
+      if (k.saved) await forgetPassword({ data: { id: k.id } });
+      change(
+        "roles",
+        `Deleted the login ${k.label}`,
+        (s) => void (s.keys = s.keys.filter((x) => x.id !== k.id)),
+      );
     });
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-5">
+    <li className="rounded-lg border p-3">
+      <div className="flex items-center gap-3">
+        <SiteIcon url={k.url} label={k.label} {...(k.icon ? { icon: k.icon } : {})} />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-medium">{k.label}</p>
+          <p className="truncate text-xs text-muted-foreground">
+            {k.login || siteOf(k.url)?.hostname}
+          </p>
+        </div>
+      </div>
+      {k.saved && (
+        <div className="mt-2 flex items-center gap-2 rounded-lg border pl-3">
+          <span className="min-w-0 flex-1 truncate font-mono text-sm">{seen || "••••••••"}</span>
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            className="rounded-lg"
+            disabled={!boss || busy}
+            aria-label={seen ? "Hide password" : "Show password"}
+            onClick={() => void show()}
+          >
+            {seen ? <EyeOff /> : <Eye />}
+          </Button>
+        </div>
+      )}
+      <ul className="mt-3">
+        <SwitchRow
+          title="Auto-Approve"
+          on={k.auto !== false}
+          onChange={(on) =>
+            edit(
+              `Turned Auto-Approve ${on ? "on" : "off"} for ${k.label}`,
+              (x) => void (x.auto = on),
+            )
+          }
+        />
+      </ul>
+      <div className="mt-3 flex gap-2">
+        <Button
+          size="sm"
+          variant="secondary"
+          className="flex-1 rounded-lg"
+          disabled={busy || (!!k.saved && !boss)}
+          onClick={() => void test()}
+        >
+          Test Login
+        </Button>
+        <SureButton
+          className="rounded-lg"
+          disabled={busy || (!!k.saved && !boss)}
+          onSure={() => void remove()}
+        >
+          <Trash2 /> Delete
+        </SureButton>
+      </div>
+      <details className="mt-2 text-xs text-muted-foreground">
+        <summary className="cursor-pointer py-1">Agents who may use it</summary>
+        <AgentChips
+          label={`Agents who may use ${k.label}`}
+          picked={k.access}
+          onToggle={(id) =>
+            edit(`Changed who may use ${k.label}`, (x) => void (x.access = flip(x.access, id)))
+          }
+        />
+      </details>
+    </li>
+  );
+}
+
+const BRAINS: { id: BrainId | "copilot"; name: string; use: string }[] = [
+  { id: "cloud", name: "Cloud", use: "Best for everyday work" },
+  { id: "claude", name: "Claude", use: "Long writing and careful thinking" },
+  { id: "codex", name: "Codex", use: "Software and code" },
+  { id: "local", name: "Local", use: "Set commands only, no AI, no cost" },
+  { id: "copilot", name: "Copilot", use: "Not available yet" },
+];
+
+export function BrainPanel() {
+  const { memories, agents, brainOn, brain, change } = useBoss();
+  const boss = useLink((s) => s.state === "boss");
+  const listening = useAyra((s) => s.mode === "listening");
+  const problem = useAyra((s) => s.problem);
+  const picked = useBoss((s) => s.talkTo);
+  // An agent removed while selected falls back to AYRA.
+  const who = agents.some((a) => a.id === picked) ? picked : "ayra";
+  const nameOf = (id: string) => agents.find((a) => a.id === id)?.name ?? "AYRA";
+  const own = memoriesFor(memories, who);
+  const [draft, setDraft] = useState<string | null>(null);
+  const [editing, setEditing] = useState("");
+  const save = () => {
+    const text = draft?.trim();
+    if (!text) return;
+    change("system", `${editing ? "Changed" : "Saved"} a requirement for ${nameOf(who)}`, (s) => {
+      const old = s.memories.find((m) => m.id === editing);
+      if (old) old.text = text;
+      else s.memories.unshift({ id: uid(), scope: who, text, at: nowIso(), shared: [] });
+    });
+    setDraft(null);
+    setEditing("");
+    toast.success("Brain saved");
+  };
+  return (
+    <div className="space-y-3">
+      <div role="radiogroup" aria-label="Active agent" className="space-y-1">
+        {BRAINS.map((b) => (
+          <button
+            key={b.id}
+            type="button"
+            role="radio"
+            aria-checked={brain === b.id}
+            disabled={b.id === "copilot"}
+            onClick={() =>
+              b.id !== "copilot" &&
+              change("agents", `Chose ${b.name} as AYRA's brain`, (s) => {
+                if (b.id !== "copilot") s.brain = b.id;
+              })
+            }
+            className="flex w-full cursor-pointer items-center gap-3 rounded-lg border border-transparent px-3 py-2 text-left transition-colors hover:bg-foreground/8 disabled:cursor-not-allowed disabled:opacity-50 aria-checked:border-mint aria-checked:bg-mint/12"
+          >
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-medium">{b.name}</span>
+              <span className="block truncate text-xs text-muted-foreground">{b.use}</span>
+            </span>
+            {brain === b.id && <Check className="size-4 text-mint" />}
+          </button>
+        ))}
+      </div>
+      {!boss && brain !== "local" && (
+        <p className="text-xs text-muted-foreground">
+          Log in under Key first. Until then AYRA follows set commands.
+        </p>
+      )}
+      {draft === null ? (
+        <Button className="h-10 w-full rounded-lg" onClick={() => setDraft("")}>
+          <Plus /> Add Requirement
+        </Button>
+      ) : (
+        <div className="space-y-2">
+          <Textarea
+            autoFocus
+            rows={3}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            aria-label="Requirement"
+            placeholder={`What should ${nameOf(who)} always remember?`}
+            className="rounded-lg"
+          />
+          <div className="flex gap-2">
+            <Button size="sm" className="flex-1 rounded-lg" disabled={!draft.trim()} onClick={save}>
+              <Save /> Save Brain
+            </Button>
+            <Button
+              size="sm"
+              variant={listening ? "lime" : "secondary"}
+              className="rounded-lg"
+              onClick={() =>
+                listening
+                  ? stopListening()
+                  : listen((said) => setDraft((d) => `${d ?? ""} ${said}`.trim()))
+              }
+            >
+              <Mic /> {listening ? "Listening" : "Speak"}
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="rounded-lg"
+              onClick={() => {
+                setDraft(null);
+                setEditing("");
+              }}
+            >
+              Cancel
+            </Button>
+          </div>
+          {problem && (
+            <p role="alert" className="text-sm text-destructive">
+              {problem}
+            </p>
+          )}
+        </div>
+      )}
+      <div>
+        <p className="text-xs text-muted-foreground">Who should know it</p>
+        <AgentChips
+          ayra
+          label="Who should know it"
+          picked={[who]}
+          onToggle={(id) => useBoss.getState().quiet((s) => void (s.talkTo = id))}
+        />
+      </div>
+      <ul className={cn("space-y-2", !brainOn && "opacity-55")}>
+        {own.map((m) => (
+          <li key={m.id} className="rounded-lg border p-3">
+            <p className="text-sm leading-snug break-words">{m.text}</p>
+            <div className="mt-1 flex gap-1">
+              <Button
+                size="sm"
+                variant="ghost"
+                className="rounded-lg px-2"
+                onClick={() => {
+                  setEditing(m.id);
+                  setDraft(m.text);
+                }}
+              >
+                Edit
+              </Button>
+              <SureButton
+                className="rounded-lg px-2"
+                onSure={() =>
+                  change(
+                    "system",
+                    `Deleted a memory of ${nameOf(m.scope)}`,
+                    (s) => void (s.memories = s.memories.filter((x) => x.id !== m.id)),
+                  )
+                }
+              >
+                Delete
+              </SureButton>
+            </div>
+            <details className="text-xs text-muted-foreground">
+              <summary className="cursor-pointer py-1">Share with</summary>
+              <AgentChips
+                ayra
+                label="Agents who may read this"
+                picked={[m.scope, ...m.shared]}
+                onToggle={(id) => {
+                  if (id === m.scope) return;
+                  change("system", `Changed who may read a memory: ${nameOf(id)}`, (s) => {
+                    const x = s.memories.find((y) => y.id === m.id);
+                    if (x) x.shared = flip(x.shared, id);
+                  });
+                }}
+              />
+            </details>
+          </li>
+        ))}
+      </ul>
       <ul>
         <SwitchRow
-          title="BRAIN"
-          detail={brainOn ? "AYRA saves and uses memories" : "Memories are kept but not used"}
+          title="Use these memories"
           on={brainOn}
           onChange={(on) =>
             change("power", `Turned BRAIN ${on ? "on" : "off"}`, (s) => void (s.brainOn = on))
           }
         />
       </ul>
-      <p className="mt-4 text-sm font-semibold">Whose memory</p>
-      <AgentChips ayra label="Whose memory" picked={[who]} onToggle={setWho} />
-      <div className="mt-4 flex gap-2">
-        <div className="relative min-w-0 flex-1">
-          <Search
-            aria-hidden
-            className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-          />
-          <Input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            aria-label="Search memories"
-            placeholder="Search memories"
-            className="pl-9"
-          />
-        </div>
-        <FormDialog
-          title="Add a memory"
-          submit="Save memory"
-          trigger={<Button>Add</Button>}
-          fields={[
-            {
-              name: "scope",
-              label: "Who should remember it",
-              type: "select",
-              options: owners,
-              value: who,
-            },
-            { name: "text", label: "What to remember", type: "textarea", required: true },
-          ]}
-          onSubmit={(v) =>
+      {memories.some((m) => m.scope === who) && (
+        <SureButton
+          variant="secondary"
+          className="w-full rounded-lg"
+          onSure={() =>
             change(
               "system",
-              `Added a memory for ${nameOf(v["scope"] ?? "ayra")}`,
-              (s) =>
-                void s.memories.unshift({
-                  id: uid(),
-                  scope: v["scope"] || "ayra",
-                  text: v["text"] ?? "",
-                  at: nowIso(),
-                  shared: [],
-                }),
+              `Cleared the memory of ${nameOf(who)}`,
+              (s) => void (s.memories = s.memories.filter((m) => m.scope !== who)),
             )
           }
-        />
-      </div>
-      {hits.length === 0 && (
-        <p className="mt-5 text-sm text-muted-foreground">
-          {own.length
-            ? "No memory matches that."
-            : who === "ayra"
-              ? 'Nothing saved yet. Tell AYRA "remember that..." or add one here.'
-              : `${nameOf(who)} has no memories yet. Nobody else's are shown here.`}
-        </p>
+        >
+          <Trash2 /> Clear Memory
+        </SureButton>
       )}
-      <ul className={cn("mt-4", !brainOn && "opacity-55")}>
-        {hits.map((m) => (
-          <li key={m.id} className="border-t py-3.5">
-            <p className="leading-snug">{m.text}</p>
-            <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
-              <span>
-                {nameOf(m.scope)}, {ago(m.at)}
-              </span>
-              <span className="flex">
-                <FormDialog
-                  title="Edit memory"
-                  submit="Save"
-                  trigger={
-                    <Button size="sm" variant="ghost">
-                      Edit
-                    </Button>
-                  }
-                  fields={[
-                    {
-                      name: "text",
-                      label: "What to remember",
-                      type: "textarea",
-                      required: true,
-                      value: m.text,
-                    },
-                  ]}
-                  onSubmit={(v) => edit(m, v["text"] ?? m.text)}
-                />
-                <SureButton
-                  onSure={() =>
-                    change(
-                      "system",
-                      `Deleted a memory of ${nameOf(m.scope)}`,
-                      (s) => void (s.memories = s.memories.filter((x) => x.id !== m.id)),
-                    )
-                  }
-                >
-                  Delete
-                </SureButton>
-              </span>
-            </div>
-            <AgentChips
-              ayra
-              label="Agents who may read this"
-              picked={[m.scope, ...m.shared]}
-              onToggle={(id) => {
-                if (id === m.scope) return;
-                change(
-                  "system",
-                  `${m.shared.includes(id) ? "Stopped sharing" : "Shared"} a memory with ${nameOf(id)}`,
-                  (s) => {
-                    const x = s.memories.find((y) => y.id === m.id);
-                    if (x) x.shared = flip(x.shared, id);
-                  },
-                );
-              }}
-            />
-          </li>
-        ))}
-      </ul>
     </div>
   );
 }

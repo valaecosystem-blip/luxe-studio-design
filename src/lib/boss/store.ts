@@ -113,10 +113,22 @@ export const initialState = (): State => ({
   events: [],
   errors: [],
   chat: [],
+  brain: "cloud",
+  clearedAt: "",
+  logClearedAt: "",
   seenAt: "",
   examples: false,
   tabs: ["home"],
-  prefs: { side: "left", ayraOpen: true, sound: false, volume: 40, voice: true, motion: true },
+  prefs: {
+    side: "left",
+    ayraOpen: true,
+    auto: true,
+    running: true,
+    sound: false,
+    volume: 40,
+    voice: true,
+    motion: true,
+  },
 });
 
 function log(s: State, module: EventModule, text: string, level: Level = "info", actor?: string) {
@@ -391,7 +403,16 @@ export const useBoss = create<State & Actions>()(
       },
       reset: () => set(initialState()),
     })),
-    { name: "software-vala-boss-panel", version: 1, skipHydration: true },
+    {
+      name: "software-vala-boss-panel",
+      version: 1,
+      skipHydration: true,
+      // Preferences added later keep their starting value in panels saved before them.
+      merge: (saved, now) => {
+        const old = (saved ?? {}) as Partial<State>;
+        return { ...now, ...old, prefs: { ...now.prefs, ...old.prefs } };
+      },
+    },
   ),
 );
 
