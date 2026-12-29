@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { answer, parse } from "@/lib/boss/ayra";
 import { memoriesFor } from "@/lib/boss/memory";
-import { mustAsk, runDue } from "@/lib/boss/run";
+import { licenceState, newKey } from "@/lib/boss/licence";
+import { mustAsk, runDue, settleAsk } from "@/lib/boss/run";
 import { dueTasks, nextRun } from "@/lib/boss/schedule";
 import { newTask, useBoss } from "@/lib/boss/store";
 
@@ -212,5 +213,72 @@ describe("AYRA's modes and schedule", () => {
     await runDue();
     expect(s().memories).toHaveLength(1);
     expect(s().tasks[0]?.status).toBe("review");
+  });
+});
+
+describe("AYRA understands her own examples", () => {
+  const agents = [{ id: "orbit", name: "Orbit" }];
+  const kind = (t: string) => parse(t, agents).type;
+  it("gives work as a task even when it says plan, invoice or refund", () => {
+    expect(parse("ask Orbit to plan the week by Friday", agents)).toMatchObject({
+      type: "task",
+      agentId: "orbit",
+      title: "Plan the week",
+    });
+    expect(kind("add task send invoice to Acme 500")).toBe("task");
+    expect(kind("add task schedule the launch tomorrow")).toBe("task");
+  });
+  it("opens the calendar for 'show my schedule' and still plans meetings", () => {
+    expect(parse("show my schedule", agents)).toMatchObject({ type: "open", view: "meetings" });
+    expect(kind("schedule a meeting with Meera tomorrow at 4pm")).toBe("meeting");
+    expect(kind("plan a meeting on Monday")).toBe("meeting");
+  });
+});
+
+describe("saying No to a scheduled task", () => {
+  const ask = async (repeat: "once" | "day") => {
+    s().quiet((d) => {
+      d.prefs.auto = false;
+      d.tasks.push(
+        newTask({
+          title: "Brief me",
+          run: { at: "2026-01-01T09:00:00.000Z", repeat, paused: false },
+        }),
+      );
+    });
+    await runDue();
+    await settleAsk(s().chat.at(-1)?.id ?? "", false);
+    return s().tasks[0]?.run;
+  };
+  it("skips one turn of a repeating task and keeps it going", async () => {
+    const run = await ask("day");
+    expect(run?.paused).toBe(false);
+    expect(run?.asked).toBe("");
+    expect(new Date(run?.at ?? 0).getTime()).toBeGreaterThan(Date.now());
+  });
+  it("pauses a one-time task", async () => {
+    expect((await ask("once"))?.paused).toBe(true);
+  });
+  it("a scheduled task waits for the one before it", () => {
+    const first = newTask({ title: "First" });
+    const next = newTask({
+      title: "Next",
+      after: first.id,
+      run: { at: "2026-01-01T09:00:00.000Z", repeat: "once", paused: false },
+    });
+    expect(dueTasks([first, next], new Date())).toHaveLength(0);
+    expect(dueTasks([{ ...first, status: "done" }, next], new Date())).toHaveLength(1);
+  });
+});
+
+describe("licences", () => {
+  it("shows suspended, expired and late payment before active", () => {
+    const l = { suspended: false, expires: "2027-01-01", subscriptionId: "s1" };
+    const sub = { id: "s1", next: "2026-06-01", active: true };
+    expect(licenceState(l, [sub], "2026-05-01")).toBe("active");
+    expect(licenceState(l, [sub], "2026-07-01")).toBe("late");
+    expect(licenceState(l, [], "2027-02-01")).toBe("expired");
+    expect(licenceState({ ...l, suspended: true }, [sub], "2027-02-01")).toBe("suspended");
+    expect(newKey()).toMatch(/^SV(-[A-HJ-NP-Z2-9]{4}){4}$/);
   });
 });

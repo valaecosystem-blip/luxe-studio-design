@@ -10,7 +10,7 @@ import { memoriesFor } from "./memory";
 import { dueTasks, nextRun } from "./schedule";
 import { play } from "./sound";
 import { useBoss } from "./store";
-import type { ChatLine, VaultKey } from "./types";
+import type { ChatLine, Meeting, VaultKey } from "./types";
 import { currentTurn, hush, listen, speak, useAyra } from "./voice";
 
 const LOOKING = ["open", "brief", "waiting", "recall", "help", "unknown"];
@@ -210,7 +210,17 @@ export async function settleAsk(id: string, yes: boolean, open?: (view: string) 
     const l = d.chat.find((x) => x.id === id);
     if (l?.ask) l.ask.state = yes ? "yes" : "no";
   });
-  if (!yes) return;
+  if (!yes) {
+    // "No" skips this turn: a repeating task comes back at its next time, any other one waits.
+    s.quiet((d) => {
+      const run = d.tasks.find((t) => t.id === taskId)?.run;
+      if (!run) return;
+      if (run.repeat === "once") run.paused = true;
+      else run.at = nextRun(run.at, run.repeat, new Date());
+      run.asked = "";
+    });
+    return;
+  }
   if (taskId) return runTask(taskId);
   const who = asked.with ?? "ayra";
   if (!running()) return post({ who: "ayra", text: STOPPED }, who);
@@ -257,6 +267,40 @@ export async function runTask(id: string) {
     post({ ...line({ reply: `"${task.title}": ${r.reply}` }) }, s.talkTo);
   }
   useAyra.setState({ mode: "idle" });
+}
+
+/** AYRA writes a meeting's minutes from what the Boss noted down, and nothing else. */
+export async function writeMinutes(m: Meeting) {
+  const s = useBoss.getState();
+  if (s.brain === "local") throw new Error("Pick an AI brain under Brain first.");
+  const r = await askBrain({
+    data: {
+      agent: s.brain,
+      who: "AYRA",
+      facts: `Meeting: ${m.title}, ${m.at}. Guests: ${m.guests.join(", ") || "none"}.`.slice(
+        0,
+        6000,
+      ),
+      notes: [],
+      turns: [
+        {
+          who: "boss",
+          text: [
+            "Write short, clear minutes of this meeting. Use only what is below.",
+            `Agenda: ${m.agenda || "none"}`,
+            `Notes: ${m.notes || "none"}`,
+            `Decisions: ${m.decisions.join("; ") || "none"}`,
+            `Action items: ${m.actions.map((a) => `${a.text} (${a.owner || "no one yet"})`).join("; ") || "none"}`,
+          ]
+            .join("\n")
+            .slice(0, 12_000),
+        },
+      ],
+      files: [],
+    },
+  });
+  if (!r.ok) throw new Error(r.error);
+  return r.reply;
 }
 
 let busy = false;

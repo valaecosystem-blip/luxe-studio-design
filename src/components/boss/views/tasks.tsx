@@ -9,6 +9,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { day, dayKey } from "@/lib/boss/fmt";
+import { useBrainReady } from "@/lib/boss/link";
 import { newTask, useBoss } from "@/lib/boss/store";
 import type { State, Task, TaskStatus } from "@/lib/boss/types";
 import { cn } from "@/lib/utils";
@@ -21,57 +22,74 @@ export function TasksView({ sub }: { sub: string }) {
   return <Board />;
 }
 
-function AddTask() {
+/** Whether a task sits behind another one, directly or further up the line. */
+const waitsFor = (t: Task, id: string, tasks: Task[], seen = 0): boolean =>
+  t.after === id ||
+  (seen < tasks.length && tasks.some((x) => x.id === t.after && waitsFor(x, id, tasks, seen + 1)));
+
+/** Adds a task, or edits one. Who does it is changed on the card, where the hand-over rules apply. */
+function TaskForm({ t }: { t?: Task }) {
   const { agents, people, tasks, change } = useBoss();
+  const or = (x?: string) => (x && x !== "none" ? x : "");
   return (
     <FormDialog
-      title="New task"
-      submit="Add task"
-      trigger={<Button size="sm">New task</Button>}
+      title={t ? "Edit task" : "New task"}
+      submit={t ? "Save" : "Add task"}
+      trigger={
+        <Button size="sm" variant={t ? "ghost" : "default"}>
+          {t ? "Edit" : "New task"}
+        </Button>
+      }
       fields={[
-        { name: "title", label: "What has to be done", required: true },
-        {
-          name: "owner",
-          label: "Who does it",
-          type: "select",
-          value: "none",
-          options: [
-            { value: "none", label: "Decide later" },
-            ...agents
-              .filter((a) => a.on)
-              .map((a) => ({ value: a.id, label: `${a.name}, ${a.role}` })),
-            ...people.filter((p) => p.active).map((p) => ({ value: p.id, label: p.name })),
-          ],
-        },
-        { name: "due", label: "Due date", type: "date" },
+        { name: "title", label: "What has to be done", required: true, value: t?.title ?? "" },
+        ...(t
+          ? []
+          : [
+              {
+                name: "owner",
+                label: "Who does it",
+                type: "select" as const,
+                value: "none",
+                options: [
+                  { value: "none", label: "Decide later" },
+                  ...agents
+                    .filter((a) => a.on)
+                    .map((a) => ({ value: a.id, label: `${a.name}, ${a.role}` })),
+                  ...people.filter((p) => p.active).map((p) => ({ value: p.id, label: p.name })),
+                ],
+              },
+            ]),
+        ...(t?.run
+          ? []
+          : [{ name: "due", label: "Due date", type: "date" as const, value: t?.due ?? "" }]),
         {
           name: "after",
           label: "Wait for another task",
           type: "select",
-          value: "none",
+          value: tasks.some((x) => x.id === t?.after) ? (t?.after ?? "none") : "none",
           options: [
             { value: "none", label: "No, start any time" },
             ...tasks
-              .filter((t) => t.status !== "done")
-              .map((t) => ({ value: t.id, label: t.title })),
+              .filter(
+                (x) =>
+                  x.id === t?.after ||
+                  (x.status !== "done" && x.id !== t?.id && !(t && waitsFor(x, t.id, tasks))),
+              )
+              .map((x) => ({ value: x.id, label: x.title })),
           ],
         },
       ]}
       onSubmit={(v) => {
-        const or = (x?: string) => (x && x !== "none" ? x : "");
-        change(
-          "tasks",
-          `Added task "${v["title"]}"`,
-          (s) =>
-            void s.tasks.unshift(
-              newTask({
-                title: v["title"] ?? "",
-                owner: or(v["owner"]),
-                due: v["due"] ?? "",
-                after: or(v["after"]),
-              }),
-            ),
-        );
+        const title = v["title"] ?? "";
+        const after = or(v["after"]);
+        change("tasks", `${t ? "Edited" : "Added"} task "${title}"`, (s) => {
+          if (!t) {
+            s.tasks.unshift(newTask({ title, owner: or(v["owner"]), due: v["due"] ?? "", after }));
+            return;
+          }
+          const x = s.tasks.find((y) => y.id === t.id);
+          if (x) Object.assign(x, { title, after, due: v["due"] ?? x.due });
+        });
       }}
     />
   );
@@ -150,6 +168,7 @@ function TaskCard({ t }: { t: Task }) {
             Try again
           </Button>
         )}
+        {t.status !== "done" && <TaskForm t={t} />}
         {t.status !== "doing" && t.status !== "review" && (
           <SureButton
             onSure={() =>
@@ -178,15 +197,18 @@ const COLUMNS: { id: TaskStatus; name: string; bar: string }[] = [
 
 function Board() {
   const tasks = useBoss((s) => s.tasks);
+  const brain = useBrainReady();
   const stuck = tasks.filter((t) => t.status === "blocked" || t.status === "failed").length;
   return (
     <div>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <p className="max-w-[60ch] text-sm text-muted-foreground">
-          Agents can't work on their own yet, so you move tasks along by hand.
+          {brain
+            ? "Move tasks along by hand, or press Task beside AYRA to run one or set its time."
+            : "You move tasks along by hand. Log in under Key to let agents work on them."}
           {stuck > 0 && ` ${stuck} ${stuck === 1 ? "is" : "are"} in Failed & blocked.`}
         </p>
-        <AddTask />
+        <TaskForm />
       </div>
       {tasks.length === 0 ? (
         <Empty>No tasks yet. Add one, or tell AYRA "ask Orbit to plan the week by Friday".</Empty>

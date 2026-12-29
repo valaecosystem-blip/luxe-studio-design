@@ -96,6 +96,23 @@ export type Subscription = {
   example?: boolean;
 };
 
+export type LicenceKind = "franchise" | "reseller" | "influencer" | "other";
+/** A key given to an account that earns for the Boss. */
+export type Licence = {
+  id: string;
+  key: string;
+  holder: string;
+  kind: LicenceKind;
+  /** The subscription that pays for it, or empty. */
+  subscriptionId: string;
+  issued: string;
+  expires: string;
+  suspended: boolean;
+  /** Everything that happened to this key, newest first. */
+  log: { at: string; text: string }[];
+  example?: boolean;
+};
+
 export type ActionItem = { id: string; text: string; owner: string; done: boolean };
 
 export type Meeting = {
@@ -175,8 +192,7 @@ export type BrainId = "local" | "cloud" | "claude" | "codex";
 export type AppError = { id: string; at: string; text: string };
 
 export type PaneId = "main" | "split";
-export type ToolId =
-  "files" | "search" | "projects" | "tabs" | "git" | "key" | "brain" | "extensions" | "settings";
+export type ToolId = "files" | "search" | "git" | "saved" | "extensions" | "settings";
 export type DockId = "terminal" | "console" | "page" | "activity";
 export type ExtensionId = "lines" | "wrap" | "complete" | "check" | "tidy";
 
@@ -230,6 +246,7 @@ export type State = {
   transactions: Transaction[];
   invoices: Invoice[];
   subscriptions: Subscription[];
+  licences: Licence[];
   meetings: Meeting[];
   tasks: Task[];
   keyOn: boolean;

@@ -4,6 +4,7 @@ import { immer } from "zustand/middleware/immer";
 
 import { exampleRecords } from "./examples";
 import { dayKey, nowIso, uid } from "./fmt";
+import { exampleLicences } from "./licence";
 import { MODULES } from "./modules";
 import type {
   Access,
@@ -104,6 +105,7 @@ export const initialState = (): State => ({
   transactions: [],
   invoices: [],
   subscriptions: [],
+  licences: [],
   meetings: [],
   tasks: [],
   keyOn: true,
@@ -377,6 +379,7 @@ export const useBoss = create<State & Actions>()(
           s.transactions = [...(on ? ex.transactions : []), ...keep(s.transactions)];
           s.invoices = [...(on ? ex.invoices : []), ...keep(s.invoices)];
           s.subscriptions = [...(on ? ex.subscriptions : []), ...keep(s.subscriptions)];
+          s.licences = [...(on ? exampleLicences() : []), ...keep(s.licences)];
           s.meetings = [...(on ? ex.meetings : []), ...keep(s.meetings)];
           s.tasks = [...(on ? ex.tasks : []), ...keep(s.tasks)];
           s.people = [...(on ? ex.people : []), ...keep(s.people)];

@@ -12,5 +12,10 @@ export function nextRun(at: string, repeat: Exclude<Repeat, "once">, now: Date) 
   return STEP[repeat](start, n).toISOString();
 }
 
+/** Scheduled tasks whose time has come. One that waits for another task isn't due yet. */
 export const dueTasks = (tasks: Task[], now: Date) =>
-  tasks.filter((t) => t.run && !t.run.paused && t.status === "queued" && new Date(t.run.at) <= now);
+  tasks.filter((t) => {
+    if (!t.run || t.run.paused || t.status !== "queued" || new Date(t.run.at) > now) return false;
+    const before = tasks.find((x) => x.id === t.after);
+    return !before || before.status === "done";
+  });

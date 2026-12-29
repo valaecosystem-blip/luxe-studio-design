@@ -31,3 +31,6 @@ export function dayTime(iso: string) {
   const d = parseISO(iso);
   return isValid(d) ? `${day(iso)}, ${format(d, "h:mm a")}` : "No date";
 }
+
+/** The form a date-and-time field expects, in the Boss's own time. */
+export const forInput = (iso: string) => format(parseISO(iso), "yyyy-MM-dd'T'HH:mm");

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { ago } from "@/lib/boss/fmt";
+import { useBrainReady, useLink } from "@/lib/boss/link";
 import { useBoss } from "@/lib/boss/store";
 
 import { Empty, Glass, Monogram, Pill, Row } from "../kit";
@@ -158,12 +159,11 @@ function Live() {
 }
 
 const SERVICES = [
-  { name: "AI brain", detail: "Lets AYRA and the agents think, talk and work by themselves." },
   {
     name: "Shared database",
     detail: "Keeps your records safe outside this browser and on every device.",
   },
-  { name: "Accounts and sign-in", detail: "Lets your team in with the roles you set." },
+  { name: "Team accounts", detail: "Lets your team in with the roles you set." },
   { name: "Email", detail: "Sends invoices, invitations and reminders." },
   { name: "Payments", detail: "Collects money and performs refunds." },
   { name: "Containers and servers", detail: "Reports the health of your running software." },
@@ -171,6 +171,22 @@ const SERVICES = [
 
 function Services() {
   const browser = useBoss((s) => s.browser);
+  const brain = useBrainReady();
+  const login = useLink((s) => s.state === "boss");
+  const vault = useBoss((s) => s.keys.filter((k) => k.saved).length);
+  const live = [
+    {
+      name: "AI brain",
+      on: brain,
+      detail: "Lets AYRA and the agents answer freely. Log in under Key and pick one under Brain.",
+    },
+    { name: "Your login", on: login, detail: "Opens the AI brain and your password vault." },
+    {
+      name: "Password vault",
+      on: login,
+      detail: `Encrypted storage for logins. ${vault === 1 ? "1 password" : `${vault} passwords`} kept.`,
+    },
+  ];
   return (
     <Glass title="Services" note="Health checks start as soon as a service is connected.">
       <ul>
@@ -184,6 +200,14 @@ function Services() {
           detail={`${browser.projects.length === 1 ? "1 project" : `${browser.projects.length} projects`} and ${browser.tabs.length === 1 ? "1 open tab" : `${browser.tabs.length} open tabs`} on this device.`}
           tag={<Pill tone={browser.on ? "mint" : "plain"}>{browser.on ? "Running" : "Off"}</Pill>}
         />
+        {live.map((s) => (
+          <Row
+            key={s.name}
+            title={s.name}
+            detail={s.detail}
+            tag={<Pill tone={s.on ? "mint" : "plain"}>{s.on ? "Connected" : "Log in to use"}</Pill>}
+          />
+        ))}
         {SERVICES.map((s) => (
           <Row key={s.name} title={s.name} detail={s.detail} tag={<Pill>Not connected</Pill>} />
         ))}
@@ -194,6 +218,7 @@ function Services() {
 
 function AgentStatus() {
   const { agents, tasks, events } = useBoss();
+  const brain = useBrainReady();
   return (
     <Glass title="Agent status">
       <ul>
@@ -207,7 +232,7 @@ function AgentStatus() {
               title={a.name}
               tag={
                 <Pill tone={a.on ? "lime" : "plain"}>
-                  {a.on ? "On, waiting for AI brain" : "Off"}
+                  {a.on ? (brain ? "On" : "On, set commands only") : "Off"}
                 </Pill>
               }
               detail={`${mine.filter((t) => t.status === "doing").length} in progress, ${mine.filter((t) => t.status === "failed" || t.status === "blocked").length} stuck, ${mine.filter((t) => t.status === "done").length} done. ${last ? `Last change ${ago(last.at)}` : "No activity yet"}`}

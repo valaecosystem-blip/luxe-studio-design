@@ -1,9 +1,13 @@
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { createContext, useCallback, useContext } from "react";
+import { create } from "zustand";
 
 import { readView } from "./modules";
 import { tellAyra } from "./run";
 import { useBoss } from "./store";
+
+/** Whether search is open. Ctrl+K and the phone's Search button share it. */
+export const useFind = create<{ open: boolean }>()(() => ({ open: false }));
 
 /** Which half of the split workspace a view sits in, so its links stay in that half. */
 export const PaneContext = createContext<"main" | "split">("main");

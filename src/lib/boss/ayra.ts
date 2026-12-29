@@ -92,37 +92,7 @@ export function parse(
     return { type: "remember", text: clean(m[1] ?? "") };
   if ((m = text.match(/^(?:what do you (?:remember|know)|recall)(?: about)?\s*(.*?)\??$/i)))
     return { type: "recall", query: (m[1] ?? "").trim() };
-  if ((m = text.match(/\brefund\b.*?\b([a-z]+-\d+)\b/i)))
-    return { type: "refund", number: (m[1] ?? "").toUpperCase() };
-  if ((m = text.match(/^pay\s+([^\d]{0,4}[\d,.]+)\s+to\s+(.+)/i)))
-    return { type: "pay", amount: amountOf(m[1] ?? ""), to: clean(m[2] ?? "") };
-  if ((m = text.match(/^pay\s+(.+?)\s+([^\w\s]?\s?[\d,.]+)$/i)))
-    return { type: "pay", amount: amountOf(m[2] ?? ""), to: clean(m[1] ?? "") };
-  if ((m = text.match(/\binvoice\s+(?:for\s+)?(.+?)\s+(?:for\s+|of\s+)?([^\w\s]?\s?[\d,.]*\d)$/i)))
-    return { type: "invoice", client: clean(m[1] ?? ""), amount: amountOf(m[2] ?? "") };
-  if (
-    (m = low.match(
-      /\b(?:turn|switch)\s+(on|off)\b|\b(?:turn|switch)\b.*\b(on|off)$|^(pause|stop|start)\b/,
-    ))
-  ) {
-    const who = named(text);
-    const word = m[1] ?? m[2] ?? m[3];
-    if (who) return { type: "agentPower", agentId: who.id, on: word === "on" || word === "start" };
-  }
-  if (
-    (m = text.match(
-      /\b(?:schedule|book|set up|plan)\b(?:\s+an?|\s+the)?\s*(?:meeting|call)?\s*(.*)/i,
-    ))
-  ) {
-    const w = parseWhen(m[1] ?? "", now);
-    const at = set(w.date ?? addDays(now, 1), {
-      hours: w.hours ?? 10,
-      minutes: w.minutes,
-      seconds: 0,
-      milliseconds: 0,
-    });
-    return { type: "meeting", title: clean(w.rest) || "Meeting", at: at.toISOString() };
-  }
+  // Work for someone comes first: the task itself may say "plan", "invoice" or "refund".
   const asked = text.match(/^(?:ask|tell)\s+(\w+)\s+(?:to\s+)?(.+)/i);
   const added = text.match(/^(?:add|create|new|make)\s+(?:an?\s+)?task\s*(.*)/i);
   if (asked && named(asked[1] ?? "")) {
@@ -142,6 +112,37 @@ export function parse(
       ? { type: "task", title, agentId: who?.id ?? "", due: w.date ? dayKey(w.date) : "" }
       : { type: "open", view: "tasks/board" };
   }
+  if ((m = text.match(/\brefund\b.*?\b([a-z]+-\d+)\b/i)))
+    return { type: "refund", number: (m[1] ?? "").toUpperCase() };
+  if ((m = text.match(/^pay\s+([^\d]{0,4}[\d,.]+)\s+to\s+(.+)/i)))
+    return { type: "pay", amount: amountOf(m[1] ?? ""), to: clean(m[2] ?? "") };
+  if ((m = text.match(/^pay\s+(.+?)\s+([^\w\s]?\s?[\d,.]+)$/i)))
+    return { type: "pay", amount: amountOf(m[2] ?? ""), to: clean(m[1] ?? "") };
+  if ((m = text.match(/\binvoice\s+(?:for\s+)?(.+?)\s+(?:for\s+|of\s+)?([^\w\s]?\s?[\d,.]*\d)$/i)))
+    return { type: "invoice", client: clean(m[1] ?? ""), amount: amountOf(m[2] ?? "") };
+  if (
+    (m = low.match(
+      /\b(?:turn|switch)\s+(on|off)\b|\b(?:turn|switch)\b.*\b(on|off)$|^(pause|stop|start)\b/,
+    ))
+  ) {
+    const who = named(text);
+    const word = m[1] ?? m[2] ?? m[3];
+    if (who) return { type: "agentPower", agentId: who.id, on: word === "on" || word === "start" };
+  }
+  if (
+    (m = text.match(
+      /^(?:(?:can|could) you\s+)?(?:(?:schedule|book|set up)\b(?:\s+an?|\s+the)?\s*(?:meeting|call)?|plan\s+(?:an?\s+|the\s+)?(?:meeting|call)\b)\s*(.*)/i,
+    ))
+  ) {
+    const w = parseWhen(m[1] ?? "", now);
+    const at = set(w.date ?? addDays(now, 1), {
+      hours: w.hours ?? 10,
+      minutes: w.minutes,
+      seconds: 0,
+      milliseconds: 0,
+    });
+    return { type: "meeting", title: clean(w.rest) || "Meeting", at: at.toISOString() };
+  }
   if (/\b(waiting|pending|need my|needs my)\b/.test(low)) return { type: "waiting" };
   if (/\b(brief|status|summary|how are (things|we)|what'?s happening)\b/.test(low))
     return { type: "brief" };
@@ -149,6 +150,7 @@ export function parse(
     if (/\b(home|overview|dashboard)\b/.test(low)) return { type: "open", view: "home" };
     if (/\b(preferences|settings|profile)\b/.test(low))
       return { type: "open", view: "preferences" };
+    if (/\blicen[cs]es?\b/.test(low)) return { type: "open", view: "finance/licences" };
     for (const mod of MODULES)
       for (const sub of mod.subs)
         if (low.includes(sub.name.toLowerCase()) && sub.name.length > 5)
@@ -431,11 +433,11 @@ export function answer(input: string, whoId = "ayra"): Answer {
     case "unknown":
       if (partner)
         return {
-          reply: `${partner.name} can't talk until the AI brain is connected. To give ${partner.name} work, say "add task" and what it is.`,
+          reply: `${partner.name} follows set commands only until you log in under Key and pick an AI brain. To give ${partner.name} work, say "add task" and what it is.`,
         };
       return {
         reply:
-          'I can\'t hold an open conversation until my AI brain is connected. For now I follow set commands. Say "help" to hear them.',
+          'For open conversation, log in under Key and pick an AI brain under Brain. For now I follow set commands. Say "help" to hear them.',
       };
   }
 }

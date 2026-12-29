@@ -18,6 +18,12 @@ type Link = {
 /** The Boss's own login. It unlocks the AI brain and the saved passwords. */
 export const useLink = create<Link>()(() => ({ state: "out", email: "", via: [], problem: "" }));
 
+/** Whether an AI brain can answer right now, so screens never claim more or less. */
+export function useBrainReady() {
+  const boss = useLink((s) => s.state === "boss");
+  return useBoss((s) => s.brain !== "local") && boss;
+}
+
 let started = false;
 let userId = "";
 

@@ -1,17 +1,19 @@
 import { useState } from "react";
+import { toast } from "sonner";
 
 import badge from "@/assets/software-vala-badge.png.asset.json";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
+import { clearEverything } from "@/lib/boss/clear";
 import { play } from "@/lib/boss/sound";
 import { useBoss } from "@/lib/boss/store";
 
 import { Choice, Glass, SureButton, SwitchRow } from "../kit";
 
 export function PreferencesView() {
-  const { prefs, bossName, currency, examples, quiet, change, setExamples, reset } = useBoss();
+  const { prefs, bossName, currency, examples, quiet, change, setExamples } = useBoss();
   const [name, setName] = useState(bossName);
   return (
     <div className="space-y-4">
@@ -141,14 +143,21 @@ export function PreferencesView() {
           </ul>
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-4">
             <p className="max-w-[34ch] text-sm text-muted-foreground">
-              Everything is saved in this browser only. Clearing it cannot be undone.
+              Records and project files are kept in this browser, passwords in your encrypted vault.
+              Clearing them cannot be undone.
             </p>
             <SureButton
               variant="secondary"
-              onSure={() => {
-                reset();
-                setName("Boss");
-              }}
+              onSure={() =>
+                void clearEverything().then(
+                  () => {
+                    setName("Boss");
+                    toast.success("Everything is cleared");
+                  },
+                  (e: unknown) =>
+                    toast.error(e instanceof Error ? e.message : "That didn't work. Try again."),
+                )
+              }
             >
               Clear everything
             </SureButton>

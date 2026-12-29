@@ -468,7 +468,8 @@ export function BrainPanel() {
   const boss = useLink((s) => s.state === "boss");
   const listening = useAyra((s) => s.mode === "listening");
   const problem = useAyra((s) => s.problem);
-  const picked = useBoss((s) => s.talkTo);
+  // Whose memory is shown. Picking one here leaves the conversation where it is.
+  const [picked, setPicked] = useState(() => useBoss.getState().talkTo);
   // An agent removed while selected falls back to AYRA.
   const who = agents.some((a) => a.id === picked) ? picked : "ayra";
   const nameOf = (id: string) => agents.find((a) => a.id === id)?.name ?? "AYRA";
@@ -570,12 +571,7 @@ export function BrainPanel() {
       )}
       <div>
         <p className="text-xs text-muted-foreground">Who should know it</p>
-        <AgentChips
-          ayra
-          label="Who should know it"
-          picked={[who]}
-          onToggle={(id) => useBoss.getState().quiet((s) => void (s.talkTo = id))}
-        />
+        <AgentChips ayra label="Who should know it" picked={[who]} onToggle={setPicked} />
       </div>
       <ul className={cn("space-y-2", !brainOn && "opacity-55")}>
         {own.map((m) => (

@@ -218,11 +218,14 @@ export async function createProject(name: string, kind: "page" | "empty", by?: s
   return id;
 }
 
+export async function wipeProject(projectId: string) {
+  if (!(await kindOf(projectId, ""))) return;
+  await wipe(rootOf(projectId));
+  await io().flush();
+}
+
 export async function removeProject(projectId: string, name: string, by?: string) {
-  if (await kindOf(projectId, "")) {
-    await wipe(rootOf(projectId));
-    await io().flush();
-  }
+  await wipeProject(projectId);
   for (const t of useBoss.getState().browser.tabs) if (t.projectId === projectId) closeTab(t.id);
   useBoss.getState().change(
     "browser",

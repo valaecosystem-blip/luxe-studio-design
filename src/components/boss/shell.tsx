@@ -1,5 +1,5 @@
 import { getRouteApi, Link } from "@tanstack/react-router";
-import { AppWindow, Columns2, Home, LayoutGrid, UserRound, X } from "lucide-react";
+import { AppWindow, Columns2, Home, LayoutGrid, Search, UserRound, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Group, Panel, Separator, useDefaultLayout } from "react-resizable-panels";
 
@@ -11,7 +11,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { nowIso, uid } from "@/lib/boss/fmt";
 import { startLink } from "@/lib/boss/link";
 import { MODULES, moduleById, readView, viewTitle, type BossModule } from "@/lib/boss/modules";
-import { PaneContext, useGo } from "@/lib/boss/nav";
+import { PaneContext, useFind, useGo } from "@/lib/boss/nav";
 import { play } from "@/lib/boss/sound";
 import { runDue } from "@/lib/boss/run";
 import { useBoss } from "@/lib/boss/store";
@@ -115,6 +115,7 @@ export function Frame({ children }: { children: ReactNode }) {
           <div className="lamp" />
         </div>
         {children}
+        <Finder />
       </div>
     </TooltipProvider>
   );
@@ -161,24 +162,23 @@ export function Spaces({ here }: { here: "/" | "/browser" }) {
 }
 
 function Layout() {
-  const desktop = useWide(900);
-  const [searching, setSearching] = useState(false);
+  return useWide(900) ? <Desktop /> : <Phone />;
+}
+
+/** Search opens over either workspace. */
+function Finder() {
+  const open = useFind((s) => s.open);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        setSearching((o) => !o);
+        useFind.setState((s) => ({ open: !s.open }));
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-  return (
-    <>
-      {desktop ? <Desktop /> : <Phone />}
-      <CommandCenter open={searching} onOpenChange={setSearching} />
-    </>
-  );
+  return <CommandCenter open={open} onOpenChange={(o) => useFind.setState({ open: o })} />;
 }
 
 export function ExampleBar() {
@@ -716,6 +716,13 @@ function Phone() {
           className="flex w-17 shrink-0 cursor-pointer flex-col items-center gap-1 rounded-xl py-1.5 text-xs font-medium aria-pressed:bg-foreground/14"
         >
           <Home className="size-8 p-1" /> Overview
+        </button>
+        <button
+          type="button"
+          onClick={() => useFind.setState({ open: true })}
+          className="flex w-17 shrink-0 cursor-pointer flex-col items-center gap-1 rounded-xl py-1.5 text-xs font-medium"
+        >
+          <Search className="size-8 p-1" /> Search
         </button>
         {MODULES.map((m) => (
           <button

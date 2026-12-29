@@ -70,6 +70,20 @@ export function CommandCenter({
       view: "finance/invoices",
       icon: icon("finance"),
     })),
+    ...s.licences.map((l) => ({
+      id: l.id,
+      name: `${l.holder}, ${l.key}`,
+      note: "Licence",
+      view: "finance/licences",
+      icon: icon("finance"),
+    })),
+    ...s.subscriptions.map((x) => ({
+      id: x.id,
+      name: `${x.client}, ${x.plan}`,
+      note: "Subscription",
+      view: "finance/subscriptions",
+      icon: icon("finance"),
+    })),
     ...s.meetings.map((m) => ({
       id: m.id,
       name: m.title,

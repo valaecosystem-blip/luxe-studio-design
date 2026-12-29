@@ -12,6 +12,7 @@ import {
 } from "date-fns";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -25,12 +26,43 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { dayKey, dayTime, nowIso, uid } from "@/lib/boss/fmt";
+import { dayKey, dayTime, forInput, nowIso, uid } from "@/lib/boss/fmt";
+import { useBrainReady } from "@/lib/boss/link";
+import { writeMinutes } from "@/lib/boss/run";
 import { newTask, useBoss } from "@/lib/boss/store";
 import type { Meeting } from "@/lib/boss/types";
 import { cn } from "@/lib/utils";
 
-import { Empty, ExampleTag, FormDialog, Glass, Pill, Row, SureButton } from "../kit";
+import { Empty, ExampleTag, FormDialog, Glass, Pill, Row, SureButton, type Field } from "../kit";
+
+const meetingFields = (at: string, m?: Meeting): Field[] => [
+  { name: "title", label: "What is it about", required: true, value: m?.title ?? "" },
+  { name: "at", label: "When", type: "datetime-local", required: true, value: at },
+  {
+    name: "minutes",
+    label: "Length",
+    type: "select",
+    value: String(m?.minutes ?? 30),
+    options: ["15", "30", "45", "60", "90"].map((x) => ({ value: x, label: `${x} minutes` })),
+  },
+  {
+    name: "guests",
+    label: "Who joins, separated by commas",
+    placeholder: "Orbit, Meera",
+    value: m?.guests.join(", ") ?? "",
+  },
+  { name: "agenda", label: "Agenda", type: "textarea", value: m?.agenda ?? "" },
+];
+const readMeeting = (v: Record<string, string>) => ({
+  title: v["title"] ?? "",
+  at: new Date(v["at"] ?? "").toISOString(),
+  minutes: Number(v["minutes"]),
+  guests: (v["guests"] ?? "")
+    .split(",")
+    .map((g) => g.trim())
+    .filter(Boolean),
+  agenda: v["agenda"] ?? "",
+});
 
 export function MeetingsView({ sub }: { sub: string }) {
   const [openId, setOpenId] = useState<string | null>(null);
@@ -51,28 +83,7 @@ export function MeetingsView({ sub }: { sub: string }) {
         title="New meeting"
         description="Saved to your calendar. Invitations aren't sent yet."
         submit="Add meeting"
-        fields={[
-          { name: "title", label: "What is it about", required: true },
-          {
-            name: "at",
-            label: "When",
-            type: "datetime-local",
-            required: true,
-            value: `${newDay ?? dayKey(new Date())}T10:00`,
-          },
-          {
-            name: "minutes",
-            label: "Length",
-            type: "select",
-            value: "30",
-            options: ["15", "30", "45", "60", "90"].map((m) => ({
-              value: m,
-              label: `${m} minutes`,
-            })),
-          },
-          { name: "guests", label: "Who joins, separated by commas", placeholder: "Orbit, Meera" },
-          { name: "agenda", label: "Agenda", type: "textarea" },
-        ]}
+        fields={meetingFields(`${newDay ?? dayKey(new Date())}T10:00`)}
         onSubmit={(v) =>
           change(
             "meetings",
@@ -80,14 +91,7 @@ export function MeetingsView({ sub }: { sub: string }) {
             (s) =>
               void s.meetings.push({
                 id: uid(),
-                title: v["title"] ?? "",
-                at: new Date(v["at"] ?? "").toISOString(),
-                minutes: Number(v["minutes"]),
-                guests: (v["guests"] ?? "")
-                  .split(",")
-                  .map((g) => g.trim())
-                  .filter(Boolean),
-                agenda: v["agenda"] ?? "",
+                ...readMeeting(v),
                 notes: "",
                 decisions: [],
                 actions: [],
@@ -299,6 +303,8 @@ function MeetingDialog({ id, close }: { id: string | null; close: () => void }) 
   const [decision, setDecision] = useState("");
   const [action, setAction] = useState("");
   const [owner, setOwner] = useState("");
+  const [writing, setWriting] = useState(false);
+  const brain = useBrainReady();
   const m = meetings.find((x) => x.id === id);
   const edit = (text: string, fn: (x: Meeting) => void) =>
     change("meetings", text, (s) => {
@@ -345,8 +351,22 @@ function MeetingDialog({ id, close }: { id: string | null; close: () => void }) 
             <h4 className="font-semibold">Decisions</h4>
             <ul className="mt-2 space-y-1.5">
               {m.decisions.map((d, i) => (
-                <li key={`${i}-${d}`} className="well rounded-lg px-3 py-2 text-sm">
-                  {d}
+                <li
+                  key={`${i}-${d}`}
+                  className="well flex items-center justify-between gap-3 rounded-lg px-3 py-1.5 text-sm"
+                >
+                  <span className="min-w-0 break-words">{d}</span>
+                  <SureButton
+                    aria-label={`Remove the decision "${d}"`}
+                    onSure={() =>
+                      edit(
+                        `Removed a decision from "${m.title}": ${d}`,
+                        (x) => void x.decisions.splice(i, 1),
+                      )
+                    }
+                  >
+                    Remove
+                  </SureButton>
                 </li>
               ))}
             </ul>
@@ -377,8 +397,24 @@ function MeetingDialog({ id, close }: { id: string | null; close: () => void }) 
             <h4 className="font-semibold">Action items</h4>
             <ul className="mt-2 space-y-1.5">
               {m.actions.map((a) => (
-                <li key={a.id} className="well rounded-lg px-3 py-2 text-sm">
-                  {a.text} <span className="text-muted-foreground">{a.owner}</span>
+                <li
+                  key={a.id}
+                  className="well flex items-center justify-between gap-3 rounded-lg px-3 py-1.5 text-sm"
+                >
+                  <span className="min-w-0 break-words">
+                    {a.text} <span className="text-muted-foreground">{a.owner}</span>
+                  </span>
+                  <SureButton
+                    aria-label={`Remove the action item "${a.text}"`}
+                    onSure={() =>
+                      edit(
+                        `Removed an action item from "${m.title}": ${a.text}`,
+                        (x) => void (x.actions = x.actions.filter((y) => y.id !== a.id)),
+                      )
+                    }
+                  >
+                    Remove
+                  </SureButton>
                 </li>
               ))}
             </ul>
@@ -458,9 +494,41 @@ function MeetingDialog({ id, close }: { id: string | null; close: () => void }) 
             >
               Cancel meeting
             </SureButton>
-            <p className="text-sm text-muted-foreground">
-              Written summaries by AYRA need her AI brain.
-            </p>
+            <FormDialog
+              title="Edit meeting"
+              submit="Save"
+              trigger={<Button variant="secondary">Edit details</Button>}
+              fields={meetingFields(forInput(m.at), m)}
+              onSubmit={(v) =>
+                edit(`Changed "${m.title}"`, (x) => void Object.assign(x, readMeeting(v)))
+              }
+            />
+            {brain ? (
+              <Button
+                variant="secondary"
+                disabled={writing}
+                onClick={() => {
+                  setWriting(true);
+                  void writeMinutes(m)
+                    .then((text) =>
+                      edit(
+                        `AYRA wrote the minutes of "${m.title}"`,
+                        (x) => void (x.notes = `${x.notes}\n\n${text}`.trim()),
+                      ),
+                    )
+                    .catch((e: unknown) =>
+                      toast.error(e instanceof Error ? e.message : "That didn't work."),
+                    )
+                    .finally(() => setWriting(false));
+                }}
+              >
+                {writing ? "AYRA is writing" : "Let AYRA write minutes"}
+              </Button>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                Log in under Key and AYRA can write the minutes.
+              </p>
+            )}
           </div>
         </DialogContent>
       )}

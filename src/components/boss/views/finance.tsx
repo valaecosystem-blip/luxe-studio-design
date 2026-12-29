@@ -1,4 +1,5 @@
 import { addMonths, addYears, format, parseISO, startOfMonth, subMonths } from "date-fns";
+import { useState } from "react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 import { Button } from "@/components/ui/button";
@@ -6,57 +7,86 @@ import { nextInvoiceNumber, requestRefund } from "@/lib/boss/ayra";
 import { day, dayKey, money, uid } from "@/lib/boss/fmt";
 import { useGo } from "@/lib/boss/nav";
 import { useBoss } from "@/lib/boss/store";
-import type { Invoice, Subscription } from "@/lib/boss/types";
+import type { Invoice, Subscription, Transaction } from "@/lib/boss/types";
 
-import { Empty, ExampleTag, FormDialog, Glass, Pill, Row, SureButton, type Tone } from "../kit";
+import {
+  Choice,
+  Empty,
+  ExampleTag,
+  FormDialog,
+  Glass,
+  Pill,
+  Row,
+  SureButton,
+  type Field,
+  type Tone,
+} from "../kit";
+import { Licences } from "./licences";
 
 export function FinanceView({ sub }: { sub: string }) {
   if (sub === "transactions") return <Payments />;
   if (sub === "invoices") return <Invoices />;
   if (sub === "subscriptions") return <Subscriptions />;
+  if (sub === "licences") return <Licences />;
   if (sub === "refunds") return <Refunds />;
   return <Overview />;
 }
 
 const sum = (list: { amount: number }[]) => list.reduce((n, x) => n + x.amount, 0);
 
-function AddPayment() {
+function PaymentForm({ t }: { t?: Transaction }) {
   const change = useBoss((s) => s.change);
   return (
     <FormDialog
-      title="Record a payment"
-      submit="Record payment"
-      trigger={<Button size="sm">Record payment</Button>}
+      title={t ? "Edit payment" : "Record a payment"}
+      submit={t ? "Save" : "Record payment"}
+      trigger={
+        <Button size="sm" variant={t ? "ghost" : "default"}>
+          {t ? "Edit" : "Record payment"}
+        </Button>
+      }
       fields={[
         {
           name: "type",
           label: "Direction",
           type: "select",
+          value: t?.type ?? "in",
           options: [
             { value: "in", label: "Money in" },
             { value: "out", label: "Money out" },
           ],
         },
-        { name: "label", label: "Description", required: true },
-        { name: "amount", label: "Amount", type: "number", required: true },
-        { name: "category", label: "Category", placeholder: "Projects" },
-        { name: "date", label: "Date", type: "date", required: true, value: dayKey(new Date()) },
+        { name: "label", label: "Description", required: true, value: t?.label ?? "" },
+        {
+          name: "amount",
+          label: "Amount",
+          type: "number",
+          required: true,
+          value: t ? String(t.amount) : "",
+        },
+        { name: "category", label: "Category", placeholder: "Projects", value: t?.category ?? "" },
+        {
+          name: "date",
+          label: "Date",
+          type: "date",
+          required: true,
+          value: t?.date ?? dayKey(new Date()),
+        },
       ]}
-      onSubmit={(v) =>
-        change(
-          "finance",
-          `Recorded payment: ${v["label"]}`,
-          (s) =>
-            void s.transactions.unshift({
-              id: uid(),
-              type: v["type"] === "out" ? "out" : "in",
-              label: v["label"] ?? "",
-              amount: Number(v["amount"]),
-              category: v["category"] || "General",
-              date: v["date"] ?? dayKey(new Date()),
-            }),
-        )
-      }
+      onSubmit={(v) => {
+        const next = {
+          type: v["type"] === "out" ? ("out" as const) : ("in" as const),
+          label: v["label"] ?? "",
+          amount: Number(v["amount"]),
+          category: v["category"] || "General",
+          date: v["date"] ?? dayKey(new Date()),
+        };
+        change("finance", `${t ? "Edited" : "Recorded"} payment: ${next.label}`, (s) => {
+          const x = s.transactions.find((y) => y.id === t?.id);
+          if (x) Object.assign(x, next);
+          else s.transactions.unshift({ id: uid(), ...next });
+        });
+      }}
     />
   );
 }
@@ -102,7 +132,7 @@ function Overview() {
           ))}
         </dl>
       </Glass>
-      <Glass title="Last six months" action={<AddPayment />}>
+      <Glass title="Last six months" action={<PaymentForm />}>
         {transactions.length === 0 ? (
           <Empty
             action={
@@ -180,15 +210,32 @@ function Overview() {
 
 function Payments() {
   const { transactions, currency, change } = useBoss();
-  const list = [...transactions].sort((a, b) => b.date.localeCompare(a.date));
+  const [show, setShow] = useState<"all" | "in" | "out">("all");
+  const list = transactions
+    .filter((t) => show === "all" || t.type === show)
+    .sort((a, b) => b.date.localeCompare(a.date));
   return (
     <Glass
       title="Payments"
       note="A record you keep. No bank or payment service is connected yet."
-      action={<AddPayment />}
+      action={<PaymentForm />}
     >
+      {transactions.length > 0 && (
+        <div className="mb-5">
+          <Choice
+            label="Which payments"
+            value={show}
+            onChange={setShow}
+            options={[
+              { id: "all", name: "All" },
+              { id: "in", name: "Money in" },
+              { id: "out", name: "Money out" },
+            ]}
+          />
+        </div>
+      )}
       {list.length === 0 ? (
-        <Empty>No payments recorded yet.</Empty>
+        <Empty>{transactions.length ? "No payment matches." : "No payments recorded yet."}</Empty>
       ) : (
         <ul>
           {list.map((t) => (
@@ -206,6 +253,7 @@ function Payments() {
                 {t.type === "in" ? "+" : "-"}
                 {money(t.amount, currency)}
               </span>
+              <PaymentForm t={t} />
               <SureButton
                 onSure={() =>
                   change(
@@ -257,9 +305,31 @@ function printInvoice(i: Invoice, currency: string) {
   document.body.append(frame);
 }
 
+const invoiceFields = (i?: Invoice): Field[] => [
+  { name: "client", label: "Client", required: true, value: i?.client ?? "" },
+  { name: "item", label: "For what", required: true, value: i?.item ?? "" },
+  {
+    name: "amount",
+    label: "Amount",
+    type: "number",
+    required: true,
+    value: i ? String(i.amount) : "",
+  },
+  {
+    name: "due",
+    label: "Due date",
+    type: "date",
+    required: true,
+    value: i?.due ?? dayKey(addMonths(new Date(), 1)),
+  },
+];
+
 function Invoices() {
   const { invoices, currency, change } = useBoss();
   const today = dayKey(new Date());
+  const [show, setShow] = useState<keyof typeof INVOICE | "all">("all");
+  const stateOf = (i: Invoice) => (i.status === "sent" && i.due < today ? "late" : i.status);
+  const list = invoices.filter((i) => show === "all" || stateOf(i) === show);
   const move = (i: Invoice, status: "sent" | "paid") =>
     change(
       "finance",
@@ -290,18 +360,7 @@ function Invoices() {
           title="New invoice"
           submit="Create invoice"
           trigger={<Button size="sm">New invoice</Button>}
-          fields={[
-            { name: "client", label: "Client", required: true },
-            { name: "item", label: "For what", required: true },
-            { name: "amount", label: "Amount", type: "number", required: true },
-            {
-              name: "due",
-              label: "Due date",
-              type: "date",
-              required: true,
-              value: dayKey(addMonths(new Date(), 1)),
-            },
-          ]}
+          fields={invoiceFields()}
           onSubmit={(v) => {
             const number = nextInvoiceNumber(invoices);
             change(
@@ -326,8 +385,27 @@ function Invoices() {
         <Empty>No invoices yet. Create one here, or tell AYRA "invoice for Acme 25000".</Empty>
       ) : (
         <ul>
-          {invoices.map((i) => {
-            const state = INVOICE[i.status === "sent" && i.due < today ? "late" : i.status];
+          <li className="mb-5">
+            <Choice
+              label="Which invoices"
+              value={show}
+              onChange={setShow}
+              options={[
+                { id: "all", name: "All" },
+                ...(["draft", "sent", "late", "paid", "refunded"] as const).map((id) => ({
+                  id,
+                  name: INVOICE[id].name,
+                })),
+              ]}
+            />
+          </li>
+          {list.length === 0 && (
+            <li>
+              <Empty>No invoice matches.</Empty>
+            </li>
+          )}
+          {list.map((i) => {
+            const state = INVOICE[stateOf(i)];
             return (
               <Row
                 key={i.id}
@@ -354,6 +432,32 @@ function Invoices() {
                 <Button size="sm" variant="ghost" onClick={() => printInvoice(i, currency)}>
                   Print
                 </Button>
+                {(i.status === "draft" || i.status === "sent") && (
+                  <FormDialog
+                    title={`Edit ${i.number}`}
+                    submit="Save"
+                    trigger={
+                      <Button size="sm" variant="ghost">
+                        Edit
+                      </Button>
+                    }
+                    fields={invoiceFields(i)}
+                    onSubmit={(v) =>
+                      change("finance", `Edited ${i.number}`, (s) => {
+                        const x = s.invoices.find((y) => y.id === i.id);
+                        if (!x) return;
+                        x.client = v["client"] ?? x.client;
+                        x.item = v["item"] ?? x.item;
+                        x.amount = Number(v["amount"]);
+                        // A new date may be late again later, so it can be reminded again.
+                        if (v["due"] && v["due"] !== x.due) {
+                          x.due = v["due"];
+                          delete x.reminded;
+                        }
+                      })
+                    }
+                  />
+                )}
                 {i.status === "draft" && (
                   <SureButton
                     onSure={() =>
@@ -375,6 +479,42 @@ function Invoices() {
     </Glass>
   );
 }
+
+const subscriptionFields = (x?: Subscription): Field[] => [
+  { name: "client", label: "Client", required: true, value: x?.client ?? "" },
+  { name: "plan", label: "Plan", required: true, value: x?.plan ?? "" },
+  {
+    name: "amount",
+    label: "Amount",
+    type: "number",
+    required: true,
+    value: x ? String(x.amount) : "",
+  },
+  {
+    name: "cycle",
+    label: "Repeats",
+    type: "select",
+    value: x?.cycle ?? "month",
+    options: [
+      { value: "month", label: "Every month" },
+      { value: "year", label: "Every year" },
+    ],
+  },
+  {
+    name: "next",
+    label: "Next payment",
+    type: "date",
+    required: true,
+    value: x?.next ?? dayKey(addMonths(new Date(), 1)),
+  },
+];
+const readSubscription = (v: Record<string, string>) => ({
+  client: v["client"] ?? "",
+  plan: v["plan"] ?? "",
+  amount: Number(v["amount"]),
+  cycle: v["cycle"] === "year" ? ("year" as const) : ("month" as const),
+  next: v["next"] ?? "",
+});
 
 function Subscriptions() {
   const { subscriptions, currency, change } = useBoss();
@@ -408,27 +548,7 @@ function Subscriptions() {
           title="New subscription"
           submit="Add subscription"
           trigger={<Button size="sm">New subscription</Button>}
-          fields={[
-            { name: "client", label: "Client", required: true },
-            { name: "plan", label: "Plan", required: true },
-            { name: "amount", label: "Amount", type: "number", required: true },
-            {
-              name: "cycle",
-              label: "Repeats",
-              type: "select",
-              options: [
-                { value: "month", label: "Every month" },
-                { value: "year", label: "Every year" },
-              ],
-            },
-            {
-              name: "next",
-              label: "Next payment",
-              type: "date",
-              required: true,
-              value: dayKey(addMonths(new Date(), 1)),
-            },
-          ]}
+          fields={subscriptionFields()}
           onSubmit={(v) =>
             change(
               "finance",
@@ -436,11 +556,7 @@ function Subscriptions() {
               (s) =>
                 void s.subscriptions.unshift({
                   id: uid(),
-                  client: v["client"] ?? "",
-                  plan: v["plan"] ?? "",
-                  amount: Number(v["amount"]),
-                  cycle: v["cycle"] === "year" ? "year" : "month",
-                  next: v["next"] ?? "",
+                  ...readSubscription(v),
                   active: true,
                 }),
             )
@@ -459,6 +575,7 @@ function Subscriptions() {
               tag={
                 <>
                   <Pill tone={x.active ? "mint" : "plain"}>{x.active ? "Active" : "Paused"}</Pill>
+                  {x.active && x.next < dayKey(new Date()) && <Pill tone="red">Late</Pill>}
                   <ExampleTag show={x.example} />
                 </>
               }
@@ -500,6 +617,39 @@ function Subscriptions() {
               >
                 {x.active ? "Pause" : "Resume"}
               </Button>
+              <FormDialog
+                title={`Edit ${x.client}`}
+                submit="Save"
+                trigger={
+                  <Button size="sm" variant="ghost">
+                    Edit
+                  </Button>
+                }
+                fields={subscriptionFields(x)}
+                onSubmit={(v) =>
+                  edit(
+                    x,
+                    `Edited ${x.client}'s subscription`,
+                    (y) => void Object.assign(y, readSubscription(v)),
+                  )
+                }
+              />
+              <SureButton
+                onSure={() =>
+                  change(
+                    "finance",
+                    `Deleted ${x.client}'s subscription`,
+                    (s) => {
+                      s.subscriptions = s.subscriptions.filter((y) => y.id !== x.id);
+                      for (const l of s.licences)
+                        if (l.subscriptionId === x.id) l.subscriptionId = "";
+                    },
+                    "warn",
+                  )
+                }
+              >
+                Delete
+              </SureButton>
             </Row>
           ))}
         </ul>

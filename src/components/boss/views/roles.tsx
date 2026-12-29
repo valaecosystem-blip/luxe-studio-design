@@ -160,7 +160,7 @@ const ACCESS: { id: Access; name: string }[] = [
 ];
 
 function RoleAccess() {
-  const { roles, change } = useBoss();
+  const { roles, people, change } = useBoss();
   const [id, setId] = useState("manager");
   const role = roles.find((r) => r.id === id) ?? roles[0];
   if (!role) return null;
@@ -200,6 +200,45 @@ function RoleAccess() {
         onChange={setId}
         options={roles.map((r) => ({ id: r.id, name: r.name }))}
       />
+      {!locked && (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <FormDialog
+            key={role.id}
+            title={`Rename ${role.name}`}
+            submit="Save"
+            trigger={
+              <Button size="sm" variant="ghost">
+                Rename role
+              </Button>
+            }
+            fields={[{ name: "name", label: "Role name", required: true, value: role.name }]}
+            onSubmit={(v) =>
+              change("roles", `Renamed the role ${role.name} to ${v["name"]}`, (s) => {
+                const r = s.roles.find((x) => x.id === role.id);
+                if (r) r.name = v["name"] || r.name;
+              })
+            }
+          />
+          {people.some((p) => p.roleId === role.id) ? (
+            <span className="text-sm text-muted-foreground">
+              Someone has this role, so it can't be removed.
+            </span>
+          ) : (
+            <SureButton
+              onSure={() =>
+                change(
+                  "roles",
+                  `Removed the role ${role.name}`,
+                  (s) => void (s.roles = s.roles.filter((r) => r.id !== role.id)),
+                  "warn",
+                )
+              }
+            >
+              Remove role
+            </SureButton>
+          )}
+        </div>
+      )}
       {locked && (
         <p className="mt-3 text-sm text-muted-foreground">
           Super Admin always has full control. This is you.
@@ -303,6 +342,23 @@ function Departments() {
                     {n === 1 ? "1 person" : `${n} people`}
                   </span>
                 </p>
+                <span className="ml-auto" />
+                <FormDialog
+                  title={`Rename ${d.name}`}
+                  submit="Save"
+                  trigger={
+                    <Button size="sm" variant="ghost">
+                      Rename
+                    </Button>
+                  }
+                  fields={[{ name: "name", label: "Name", required: true, value: d.name }]}
+                  onSubmit={(v) =>
+                    change("roles", `Renamed ${d.name} to ${v["name"]}`, (s) => {
+                      const x = s.departments.find((y) => y.id === d.id);
+                      if (x) x.name = v["name"] || x.name;
+                    })
+                  }
+                />
                 {n === 0 && (
                   <SureButton
                     onSure={() =>

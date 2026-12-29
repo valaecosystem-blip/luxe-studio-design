@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { uid } from "@/lib/boss/fmt";
 import { SKILLS, TOOLS } from "@/lib/boss/modules";
 import { useGo } from "@/lib/boss/nav";
+import { useBrainReady } from "@/lib/boss/link";
 import { linkId, useBoss } from "@/lib/boss/store";
 import type { Agent } from "@/lib/boss/types";
 
@@ -46,6 +47,7 @@ export function AgentsView({ sub }: { sub: string }) {
 function Registry() {
   const { agents, tasks, power, change } = useBoss();
   const go = useGo();
+  const brain = useBrainReady();
   const update = (a: Agent, text: string, fn: (x: Agent) => void) =>
     change("agents", text, (s) => {
       const x = s.agents.find((y) => y.id === a.id);
@@ -64,7 +66,11 @@ function Registry() {
   return (
     <Glass
       title="Your agents"
-      note="They are ready to receive work. They start doing it once an AI brain is connected."
+      note={
+        brain
+          ? "They work on a task when you press Run Now in AYRA's Task button, or at its set time."
+          : "They are ready to receive work. Log in under Key to give them an AI brain."
+      }
       action={
         <FormDialog
           title="Add an agent"
