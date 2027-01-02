@@ -7,6 +7,7 @@ import type { SentFile } from "./brain-input";
 import { dayKey, nowIso, uid } from "./fmt";
 import { useLink } from "./link";
 import { memoriesFor } from "./memory";
+import { expressionFor } from "./expression";
 import { dueTasks, nextRun } from "./schedule";
 import { play } from "./sound";
 import { useBoss } from "./store";
@@ -182,7 +183,13 @@ export function tellAyra(
     },
     who,
   );
-  useAyra.setState({ mode: "thinking", heard: "", problem: "" });
+  const reaction = expressionFor(said);
+  useAyra.setState({
+    mode: "thinking",
+    expression: reaction === "neutral" ? "thinking" : reaction,
+    heard: "",
+    problem: "",
+  });
   window.setTimeout(async () => {
     const r: Reply = running()
       ? await respond(
@@ -240,7 +247,7 @@ export async function runTask(id: string) {
   if (task.status === "doing") return;
   const no = s.moveTask(id, "doing");
   if (no) return post({ who: "ayra", text: no }, s.talkTo);
-  useAyra.setState({ mode: "thinking" });
+  useAyra.setState({ mode: "thinking", expression: "thinking" });
   // Pressing Run Now, "Do it" or Auto mode is the permission, so nothing asks again here.
   const known = isKnown(task.title);
   let r: Reply = await (known ? carryOut(task.title, who) : respond(task.title, who, [])).catch(
@@ -266,7 +273,7 @@ export async function runTask(id: string) {
     });
     post({ ...line({ reply: `"${task.title}": ${r.reply}` }) }, s.talkTo);
   }
-  useAyra.setState({ mode: "idle" });
+  useAyra.setState({ mode: "idle", expression: "neutral" });
 }
 
 /** AYRA writes a meeting's minutes from what the Boss noted down, and nothing else. */

@@ -1,11 +1,13 @@
 import { create } from "zustand";
 
+import { expressionFor, type Expression } from "./expression";
 import { useBoss } from "./store";
 
 export type Mouth = "closed" | "oh" | "ah";
 type AyraState = {
   mode: "idle" | "listening" | "thinking" | "speaking";
   mouth: Mouth;
+  expression: Expression;
   heard: string;
   problem: string;
 };
@@ -13,6 +15,7 @@ type AyraState = {
 export const useAyra = create<AyraState>()(() => ({
   mode: "idle",
   mouth: "closed",
+  expression: "neutral",
   heard: "",
   problem: "",
 }));
@@ -31,6 +34,7 @@ type Recognition = {
 
 let recognition: Recognition | null = null;
 let ticker = 0;
+let settle = 0;
 let turn = 0;
 
 function shape(ch: string): Mouth {
@@ -44,9 +48,10 @@ export const currentTurn = () => turn;
 
 export function hush() {
   window.clearInterval(ticker);
+  window.clearTimeout(settle);
   turn += 1;
   if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-  useAyra.setState({ mode: "idle", mouth: "closed" });
+  useAyra.setState({ mode: "idle", mouth: "closed", expression: "neutral" });
 }
 
 /** Moves AYRA's lips through the text, and speaks it aloud when her voice is on. */
@@ -54,12 +59,16 @@ export function speak(text: string) {
   hush();
   let anchor = { pos: 0, at: performance.now() };
   let aloud = false;
+  const expression = expressionFor(text);
   const rate = 14;
   const done = () => {
     window.clearInterval(ticker);
     useAyra.setState({ mode: "idle", mouth: "closed" });
+    settle = window.setTimeout(() => {
+      if (useAyra.getState().mode === "idle") useAyra.setState({ expression: "neutral" });
+    }, 2400);
   };
-  useAyra.setState({ mode: "speaking" });
+  useAyra.setState({ mode: "speaking", expression });
   if (useBoss.getState().prefs.voice && "speechSynthesis" in window) {
     const lang = /[\u0900-\u097f]/.test(text) ? "hi" : "en";
     const voices = window.speechSynthesis.getVoices().filter((v) => v.lang.startsWith(lang));
@@ -71,6 +80,7 @@ export function speak(text: string) {
       const u = new SpeechSynthesisUtterance(text);
       u.voice = voice;
       u.pitch = 1.08;
+      u.rate = 0.98;
       u.onboundary = (e) => {
         anchor = { pos: e.charIndex, at: performance.now() };
       };
@@ -125,6 +135,7 @@ export function listen(done: (said: string) => void) {
     failed = true;
     const blocked = e.error === "not-allowed" || e.error === "service-not-allowed";
     useAyra.setState({
+      expression: "concern",
       problem: blocked
         ? "The microphone is blocked. Allow it in your browser, or open the panel in its own tab."
         : e.error === "no-speech"
@@ -134,15 +145,16 @@ export function listen(done: (said: string) => void) {
   };
   r.onend = () => {
     if (recognition === r) recognition = null;
-    useAyra.setState({ mode: "idle", heard: "" });
+    useAyra.setState({ mode: "idle", heard: "", expression: failed ? "concern" : "neutral" });
     if (!failed && finalText) done(finalText);
   };
-  useAyra.setState({ mode: "listening", heard: "", problem: "" });
+  useAyra.setState({ mode: "listening", expression: "smile", heard: "", problem: "" });
   try {
     r.start();
   } catch {
     useAyra.setState({
       mode: "idle",
+      expression: "concern",
       problem: "I couldn't start listening. Try again, or type instead.",
     });
   }
